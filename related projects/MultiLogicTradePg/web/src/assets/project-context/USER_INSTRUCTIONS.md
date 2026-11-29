@@ -1261,19 +1261,19 @@
 ������: [dea5ac94](https://github.com/RobinZGit/OsEngine/commit/dea5ac94178fecb4385bc93560145db184edfdf2)
 
 ﻿206. Отчёт бэктеста: в шапке отчёта «% годовых» мог быть прочерком, если `date_from/date_to` прогона приходили из pg как `Date` — API `asDateOnly` в `api/lib/backtest-report.js` не распознавал `Date` и возвращал пустую строку. Исправлено: `asDateOnly` обрабатывает `Date` через UTC-компоненты. Отчёты 50569 (678/681/683) пересобраны.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
 
 207. Бэктест: если тестирование не остановлено пользователем, а процесс/API выключен (в т.ч. из веб/сам процесс), после запуска оно должно возобновляться. Исправлено: stale-watchdog больше не ставит `cancel_requested=TRUE` (только `status=failed` с маркером `Stale run:`), `resumeOrphanBacktests` подхватывает in-progress и stale-failed прогоны, перед стартом делает heartbeat/reset, `runBacktestAsync` принимает stale-resumable failed и очищает `cancel_requested`.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
 
 208. Исследование `docs/research/MA_bundles.html`: офлайн HTML без внешних загрузок/fetch/CORS, списки/цены/свечи встроены в файл. Набор: 10 бумаг, каталог 25 ТФ, для каждой бумаги показаны только ТФ с данными; врезка выровнена по общему концу на бумагу (свежесть 10 дней, `cnt>=50`), чтобы старшие ТФ не давали плоские/слипшиеся MA из-за устаревшего хвоста. Блок 1: один ТФ, набор MA по периодам (добавить/удалить, по умолчанию 8 от длинных к коротким), автопересчёт. Блок 2: только свечи самого младшего выбранного ТФ, MA того же периода с выбранных ТФ проецируются на базовые свечи по времени (forward-fill), за тот же период; выбор ТФ чекбоксами; предупреждение о плоской старшей MA на текущем окне. Переключатель SMA/EMA/WMA/HMA с подробными подсказками при наведении; навигация/зум/панорама, resize, видимые свечи, мгновенный пересчёт при смене бумаги/ТФ/индикатора.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
 
 209. Мониторинг: добавлен разворачиваемый раздел «Сессии БД / блокировки» (pg_stat_activity) с blocking_pids/blocked_pids, подсветкой блокирующих/ожидающих красным и длительных >10 мин, кнопкой «Убить сессию» с подтверждением. API: `GET /api/monitoring/sessions`, `POST /api/monitoring/sessions/:pid/terminate` (только текущая БД, логирование в error_log). UI: `web/src/app/monitoring/monitoring.component.*`, `web/src/app/services/monitoring.service.ts`.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
 
 210. Бэктесты 50571/50572: одинаковые входы/выходы при разных KELTNER multiplier и активном security_resume SL 1% у 50572 (logic_stops.id=599, is_active=true; у 50571 эквивалент 597 неактивен). Причина: `logic_opt_calc_ind_at` парсил `std_dev/std`, но игнорировал `multiplier`, поэтому `@KELTNER(...,multiplier=...)` падал в дефолт 2.0. Исправлено в `sql/logic_opt.sql` и `02_multilogictrade_functions_and_procedures.sql`, применено в live DB; проверка DB: EV71(mult=2.5)=21.8238549…, EV72(mult=1.5)=21.8526447…. 50571/50572 перезапущены как runs 688/689 (2026-10-18..2026-11-28, exec_delay_sec=30, close_all_at_end=true, opt_grid=null); ранние бары до DB-фикса могли быть затронуты, для чистого сравнения нужен повторный перезапуск.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
 
 211. Бэктест 50573/690 зависал/блокировался ~2% на подготовке индикаторов: idle/full rating `runIndicatorRatingFull` (`api/trade-runner.js`) вызывал `run_indicator_rating_test_safe` с `SET LOCAL statement_timeout = 0` и без guard активных бэктестов; PID 2700 держал row locks `security_indicator_series` в длинной tx и блокировал `ensure_security_indicator_series` для prep бэктеста. Исправлено: guard активных бэктестов + конечный timeout `IDLE_RATING_STATEMENT_TIMEOUT_MS` (default 300000). По подтверждению пользователя PID 2700 завершён; tx рейтинга откатилась, заблокированные ensure/sync продолжились, тестирование не пострадало. Postgres/SQL и JS фиксы должны попасть в установщики.
-Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+Коммит: [db38c7af](https://github.com/RobinZGit/OsEngine/commit/db38c7afd1a330438a096d30e148393d1502d3e3)
