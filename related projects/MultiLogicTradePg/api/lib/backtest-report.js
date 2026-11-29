@@ -850,11 +850,14 @@ function buildBacktestReportModel(logic, trades, opts = {}) {
   const shortDeals = filterSide(deals, 'short');
   const sortedByPnl = [...allDeals].sort((a, b) => b.pnl - a.pnl);
   const dateFrom = asDateOnly(opts.backtestRun?.date_from) || '';
-  const dateTo = asDateOnly(opts.backtestRun?.date_to) || '';
+  const dateTo =
+    asDateOnly(opts.backtestRun?.current_bar_dt) ||
+    asDateOnly(opts.backtestRun?.date_to) ||
+    '';
   const periodLabel =
     formatDateRangeLabel(
       opts.backtestRun?.date_from,
-      opts.backtestRun?.date_to
+      opts.backtestRun?.current_bar_dt || opts.backtestRun?.date_to
     ) || '—';
 
   return {

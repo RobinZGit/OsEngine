@@ -5812,6 +5812,7 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -22115,9 +22116,11 @@ DECLARE
     v_side_name TEXT;
     v_action_name TEXT;
     v_notional NUMERIC;
+    v_comm NUMERIC;
     v_trade_id BIGINT;
     v_balance NUMERIC := p_balance;
     v_position_event TEXT;
+    v_is_shadow_trade BOOLEAN;
 BEGIN
     SELECT sd.name INTO v_side_name FROM sides sd WHERE sd.id = p_side_id;
     -- Денежный фонд после покупки не продаём: запрет Close (SL/TP/сигналы/EOD).
@@ -22148,7 +22151,49 @@ BEGIN
     RETURNING id INTO v_trade_id;
 
     IF v_trade_id IS NULL THEN
-        o_trade_id := NULL;
+        -- Idempotent replay (crash between process_bar commit and run-state update):
+        -- trade already exists in DB, but caller balance may be stale. Apply the
+        -- existing trade's cash effect so resume does not inflate balance/equity.
+        SELECT lt.id, lt.commission, lt.quantity * lt.price, lt.is_shadow,
+               sd.name, ac.name
+        INTO v_trade_id, v_comm, v_notional, v_is_shadow_trade,
+             v_side_name, v_action_name
+        FROM logic_trades lt
+        JOIN sides sd ON sd.id = lt.side_id
+        JOIN actions ac ON ac.id = lt.action_id
+        WHERE lt.logic_id = p_logic_id
+          AND lt.security_id = p_security_id
+          AND lt.position_event = v_position_event
+          AND lt.action_id = p_action_id
+          AND lt.bar_dt = p_bar_dt
+          AND lt.is_test = TRUE
+          AND lt.is_shadow = p_is_shadow
+          AND COALESCE(lt.opt_lane, '') = ''
+        LIMIT 1;
+
+        IF v_trade_id IS NULL THEN
+            o_trade_id := NULL;
+            o_new_balance := v_balance;
+            RETURN;
+        END IF;
+
+        o_trade_id := v_trade_id;
+        IF COALESCE(v_is_shadow_trade, FALSE) THEN
+            o_new_balance := v_balance;
+            RETURN;
+        END IF;
+
+        v_balance := v_balance - COALESCE(v_comm, 0);
+        v_notional := COALESCE(v_notional, 0);
+        IF v_side_name = 'Open' AND v_action_name = 'Long' THEN
+            v_balance := v_balance - v_notional;
+        ELSIF v_side_name = 'Open' AND v_action_name = 'Short' THEN
+            v_balance := v_balance + v_notional;
+        ELSIF v_side_name = 'Close' AND v_action_name = 'Long' THEN
+            v_balance := v_balance + v_notional;
+        ELSIF v_side_name = 'Close' AND v_action_name = 'Short' THEN
+            v_balance := v_balance - v_notional;
+        END IF;
         o_new_balance := v_balance;
         RETURN;
     END IF;
@@ -26082,6 +26127,7 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
 
 
 

@@ -1909,7 +1909,9 @@ export class LogicsComponent implements OnInit, OnDestroy {
         .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
         .sort();
       const dateFrom = dates[0] ?? null;
-      const dateTo = dates[dates.length - 1] ?? null;
+      const today = new Date();
+      const todayStr = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
+      const dateTo = todayStr;
 
       // #1081: в live-отчёте стартовый остаток — живой остаток счёта логики
       // (current_balance: T-Bank cash / terminal_cash), а не тестовый миллион.
@@ -5724,7 +5726,7 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
       const run = this.backtestRuns.get(row.id);
       const pnlRow = this.testPnlByLogic.get(row.id);
       const fromRaw = run?.date_from ?? (pnlRow as any)?.date_from ?? total[0]?.dt ?? null;
-      const toRaw = run?.date_to ?? (pnlRow as any)?.date_to ?? total[total.length - 1]?.dt ?? null;
+      const toRaw = run?.current_bar_dt ?? run?.date_to ?? (pnlRow as any)?.date_to ?? total[total.length - 1]?.dt ?? null;
       const from = typeof fromRaw === 'string' ? fromRaw.slice(0, 10) : null;
       const to = typeof toRaw === 'string' ? toRaw.slice(0, 10) : null;
       if (from && to) {

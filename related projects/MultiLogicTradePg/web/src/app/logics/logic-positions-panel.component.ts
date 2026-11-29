@@ -946,6 +946,7 @@ export class LogicPositionsPanelComponent implements OnChanges {
         asDateOnly(this.testPeriodFrom) ??
         this.tradesDateBound('from');
       const to =
+        asDateOnly(this.backtestRun?.current_bar_dt) ??
         asDateOnly(this.backtestRun?.date_to) ??
         asDateOnly(this.testPeriodTo) ??
         this.tradesDateBound('to');

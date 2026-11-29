@@ -749,10 +749,13 @@ app.get('/api/logic-trades/equity-curve', async (req, res) => {
       if (eqRows.length > 0) {
         const { rows: initRows } = await pool.query(
           `
-          SELECT COALESCE((
-            SELECT param_value::numeric FROM logic_params
-            WHERE logic_id = $1 AND param_key = 'test_initial_balance'
-          ), 1000000)::float8 AS initial_equity
+          SELECT COALESCE(
+            NULLIF((SELECT param_value::numeric FROM logic_params
+              WHERE logic_id = $1 AND param_key = 'test_initial_balance'), 0),
+            NULLIF((SELECT param_value::numeric FROM logic_params
+              WHERE logic_id = $1 AND param_key = 'initial_balance'), 0),
+            1000000
+          )::float8 AS initial_equity
           `,
           [logicId]
         );

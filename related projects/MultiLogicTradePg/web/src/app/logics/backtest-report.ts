@@ -37,6 +37,7 @@ import { buildEquityPoints } from './backtest-chart-overlays';
 export interface BacktestReportRunInfo {
   date_from?: string | null;
   date_to?: string | null;
+  current_bar_dt?: string | null;
   status?: string | null;
   progress_pct?: number | null;
 }
@@ -2269,11 +2270,14 @@ export function buildBacktestReportModel(
 
   const sortedByPnl = [...allDeals].sort((a, b) => b.pnl - a.pnl);
   const dateFrom = asDateOnly(opts.backtestRun?.date_from) || '';
-  const dateTo = asDateOnly(opts.backtestRun?.date_to) || '';
+  const dateTo =
+    asDateOnly(opts.backtestRun?.current_bar_dt) ||
+    asDateOnly(opts.backtestRun?.date_to) ||
+    '';
   const periodLabel =
     formatDateRangeLabel(
       opts.backtestRun?.date_from,
-      opts.backtestRun?.date_to
+      opts.backtestRun?.current_bar_dt || opts.backtestRun?.date_to
     ) || '—';
 
   return {
