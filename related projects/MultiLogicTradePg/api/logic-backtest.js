@@ -1565,7 +1565,7 @@ async function runBacktestAsync(pool, logicId, dateFrom, dateTo, runId, options 
         SELECT test_balance::float8 AS test_balance,
                COALESCE(processed_bars, 0)::int AS processed_bars,
                COALESCE(trades_created, 0)::int AS trades_created,
-               status, cancel_requested
+               status, cancel_requested, error_message
         FROM logic_backtest_runs
         WHERE id = $1
         `,
@@ -1574,13 +1574,17 @@ async function runBacktestAsync(pool, logicId, dateFrom, dateTo, runId, options 
       if (runState.length === 0) {
         return;
       }
-      if (runState[0].cancel_requested) {
+      const staleResumable =
+        runState[0].status === 'failed' &&
+        String(runState[0].error_message || '').startsWith('Stale run:');
+      if (runState[0].cancel_requested && !staleResumable) {
         return;
       }
       if (
         !['pending', 'loading_prices', 'loading_indicators', 'running'].includes(
           runState[0].status
-        )
+        ) &&
+        !staleResumable
       ) {
         return;
       }
@@ -1645,6 +1649,7 @@ async function runBacktestAsync(pool, logicId, dateFrom, dateTo, runId, options 
         test_balance: balance,
         finished_at: null,
         error_message: null,
+        cancel_requested: false,
       });
     } else {
       await backtestLog(pool, runId, logicId, 'backtest.start', `Старт ${dateFrom} — ${dateTo}`, {
@@ -2399,23 +2404,27 @@ async function runBacktestAsync(pool, logicId, dateFrom, dateTo, runId, options 
  * Mark in-progress runs as failed when heartbeat (updated_at) is stale.
  * Catches orphaned workers after process kill/timeout/crash where in-process
  * catch/finally could not run. UI polls DB status, so terminal status clears the button.
+ * cancel_requested stays FALSE: this is not a user stop, so the run is auto-resumable
+ * on next API startup (see resumeOrphanBacktests).
  */
 async function sweepStaleBacktestRuns(pool, staleMs = 5 * 60 * 1000) {
   const staleSec = Math.max(60, Math.floor(Number(staleMs) / 1000));
+  const activeIds = Array.from(activeBacktestRuns).filter((n) => Number.isFinite(n));
   const { rows } = await pool.query(
     `
     UPDATE logic_backtest_runs
     SET status = 'failed',
-        cancel_requested = TRUE,
+        cancel_requested = FALSE,
         finished_at = CURRENT_TIMESTAMP,
         updated_at = CURRENT_TIMESTAMP,
-        phase_message = 'Остановлено: процесс теста потерян (таймаут/сбой)',
+        phase_message = 'Процесс теста потерян; будет возобновлён при запуске API',
         error_message = COALESCE(NULLIF(error_message, ''), 'Stale run: worker heartbeat timeout; process likely crashed, timed out, or was killed')
     WHERE status IN ('pending', 'loading_prices', 'loading_indicators', 'running')
       AND COALESCE(updated_at, started_at, created_at) < NOW() - make_interval(secs => $1::int)
+      AND NOT (id = ANY($2::bigint[]))
     RETURNING id, logic_id, status
     `,
-    [staleSec]
+    [staleSec, activeIds]
   );
   for (const r of rows || []) {
     const runId = Number(r.id);
@@ -2426,7 +2435,7 @@ async function sweepStaleBacktestRuns(pool, staleMs = 5 * 60 * 1000) {
         source: 'backtest',
         category: 'run',
         code: 'BACKTEST_STALE',
-        message: `Backtest run ${r.id} (logic ${r.logic_id}) marked failed by stale watchdog`,
+        message: `Backtest run ${r.id} (logic ${r.logic_id}) marked failed by stale watchdog (auto-resumable)`,
         logicId: r.logic_id,
       });
     } catch (_err) {}
@@ -2437,6 +2446,8 @@ async function sweepStaleBacktestRuns(pool, staleMs = 5 * 60 * 1000) {
 /**
  * After API/process restart: pick up DB rows still marked in-progress and continue
  * the same run_id from processed_bars (no trade wipe).
+ * Also resumes stale-watchdog-failed runs (not user-cancelled): process was lost,
+ * but testing must continue after restart.
  */
 async function resumeOrphanBacktests(pool) {
   const { rows } = await pool.query(
@@ -2447,8 +2458,10 @@ async function resumeOrphanBacktests(pool) {
       status,
       COALESCE(processed_bars, 0)::int AS processed_bars
     FROM logic_backtest_runs
-    WHERE status IN ('pending', 'loading_prices', 'loading_indicators', 'running')
-      AND cancel_requested = FALSE
+    WHERE (
+      status IN ('pending', 'loading_prices', 'loading_indicators', 'running') AND cancel_requested = FALSE
+      OR (status = 'failed' AND COALESCE(error_message, '') LIKE 'Stale run:%')
+    )
     ORDER BY id
     `
   );
@@ -2458,6 +2471,14 @@ async function resumeOrphanBacktests(pool) {
     const logicId = Number(row.logic_id);
     if (!Number.isFinite(runId) || !Number.isFinite(logicId)) continue;
     if (activeBacktestRuns.has(runId)) continue;
+    // Refresh heartbeat before scheduling so stale sweep does not kill this run
+    // in the window before runBacktestAsync performs its first DB update.
+    try {
+      await pool.query(
+        `UPDATE logic_backtest_runs SET updated_at = CURRENT_TIMESTAMP, cancel_requested = FALSE, finished_at = NULL, error_message = NULL, status = CASE WHEN status = 'failed' THEN 'running' ELSE status END WHERE id = $1`,
+        [runId]
+      );
+    } catch (_e) {}
     scheduled += 1;
     console.log(
       `backtest resume orphan run=${runId} logic=${logicId} status=${row.status} bars=${row.processed_bars}`

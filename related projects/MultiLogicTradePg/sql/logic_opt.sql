@@ -532,7 +532,8 @@ BEGIN
     v_period := parse_signal_param_num(p_params, 'period')::INTEGER;
     v_std := COALESCE(
         parse_signal_param_num(p_params, 'std_dev'),
-        parse_signal_param_num(p_params, 'std')
+        parse_signal_param_num(p_params, 'std'),
+        parse_signal_param_num(p_params, 'multiplier')
     );
 
     -- LINREG OPT: один регресс на (sec, period, std_dev) → LOWER/MIDDLE/UPPER из кэша

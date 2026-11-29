@@ -595,6 +595,7 @@ function scheduleIndicatorRatingForLogics(pool, logicIds) {
 }
 
 const IDLE_RATING_MINUTES = Number(process.env.INDICATOR_RATING_IDLE_MINUTES) || 30;
+const IDLE_RATING_STATEMENT_TIMEOUT_MS = Number(process.env.INDICATOR_RATING_IDLE_STATEMENT_TIMEOUT_MS) || 300000;
 
 /**
  * #994-доработка: полный прогон рейтинга индикаторов, когда нет ни одной
@@ -609,10 +610,22 @@ function scheduleIndicatorRatingIdle(pool) {
 }
 
 async function runIndicatorRatingFull(pool, minIntervalMinutes) {
+  // #1029 gap: idle/full rating must not block backtests. Skip when any backtest is active,
+  // and cap runtime so locks on security_indicator_series/indicator_values cannot stall prep.
+  try {
+    const { rows: active } = await pool.query(
+      `SELECT 1 FROM logic_backtest_runs
+        WHERE status IN ('pending', 'loading_prices', 'loading_indicators', 'running')
+        LIMIT 1`
+    );
+    if (active.length > 0) return 0;
+  } catch (_e) {
+    /* do not block cycle on guard check failure */
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('SET LOCAL statement_timeout = 0');
+    await client.query(`SET LOCAL statement_timeout = ${Math.max(30000, IDLE_RATING_STATEMENT_TIMEOUT_MS)}`);
     const { rows } = await client.query(
       `SELECT run_indicator_rating_test_safe($1) AS r`,
       [minIntervalMinutes]

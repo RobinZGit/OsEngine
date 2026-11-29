@@ -88,6 +88,30 @@ export interface MonitoringHangs {
   backgroundProcesses?: BackgroundProcessRow[];
 }
 
+export interface DbSessionRow {
+  pid: number;
+  usename: string | null;
+  application_name: string | null;
+  client_addr: string | null;
+  state: string | null;
+  wait_event_type: string | null;
+  wait_event: string | null;
+  query_start: string | null;
+  xact_start: string | null;
+  backend_start: string | null;
+  query: string | null;
+  blocking_pids: number[];
+  blocked_pids: number[];
+  is_blocking: boolean;
+  is_blocked: boolean;
+  duration_sec: number;
+}
+
+export interface MonitoringSessions {
+  rows: DbSessionRow[];
+  now: string;
+}
+
 export interface ClientMonitorEvent {
   kind: 'web_hang' | 'report_build' | 'hang' | 'stall' | 'long_task';
   phase: 'start' | 'progress' | 'done' | 'error' | 'stall' | 'event' | 'resolved';
@@ -226,6 +250,17 @@ export class MonitoringService {
     return this.http.post<{ ok: boolean }>(
       `${this.appConfig.apiUrl}/monitoring/client-event`,
       event
+    );
+  }
+
+  getSessions(): Observable<MonitoringSessions> {
+    return this.http.get<MonitoringSessions>(`${this.appConfig.apiUrl}/monitoring/sessions`);
+  }
+
+  terminateSession(pid: number): Observable<{ ok: boolean; pid: number; terminated: boolean; target?: unknown; error?: string }> {
+    return this.http.post<{ ok: boolean; pid: number; terminated: boolean; target?: unknown; error?: string }>(
+      `${this.appConfig.apiUrl}/monitoring/sessions/${pid}/terminate`,
+      {}
     );
   }
 

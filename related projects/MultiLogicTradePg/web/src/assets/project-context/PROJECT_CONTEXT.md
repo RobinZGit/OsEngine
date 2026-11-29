@@ -2176,6 +2176,13 @@
 | 2026-11-28 | Тренажёр: PnL%/annual% считаются от базы «Доля деп.» (1 000 000 в тренажёре, баланс счёта в БОЙ), не от notional; поле переименовано в «Доля деп., %»; экспорт/сводка используют ту же базу. |
 | 2026-11-28 | График тренажёра/превью: тулбар времени — градиент день/ночь по времени видимых свечей на всю ширину; hover показывает время свечи; метка времени в тёмной полупрозрачной плашке. |
 | 2026-11-28 | Бэктест security_resume: при resume закрываются orphan shadow-позиции по бумаге/стороне через `logic_backtest_close_security(..., is_shadow=TRUE, reason=shadow_resume:security_resume:<side>)` до снятия pause-флагов; SQL применён в DB. |
+| 2026-11-28 | Отчёт бэктеста: API `asDateOnly` в `api/lib/backtest-report.js` теперь распознаёт `Date` из pg (UTC-компоненты), иначе `% годовых` в шапке отчёта мог быть прочерком при пустых датах. |
+| 2026-11-29 | Бэктест авто-возобновление после перезапуска: stale-watchdog не ставит `cancel_requested=TRUE` (маркер `Stale run:`, `status=failed`); `resumeOrphanBacktests` подхватывает in-progress и stale-failed прогоны, делает pre-touch heartbeat/reset; `runBacktestAsync` принимает stale-resumable failed и очищает `cancel_requested`. Пользовательская остановка (`cancelled`) не возобновляется. |
+| 2026-11-29 | Research `docs/research/MA_bundles.html`: офлайн встроенный HTML (10 бумаг, 25 ТФ, common-end alignment по бумаге, cnt>=50, свежесть 10 дней), Block 1 MA-bundle по периодам на одном ТФ, Block 2 проекция same-period MA с выбранных ТФ на младший базовый ТФ (forward-fill), чекбоксы ТФ, SMA/EMA/WMA/HMA hover hints, pan/zoom/resize, предупреждение о плоской старшей MA. |
+| 2026-11-29 | Мониторинг: разворачиваемый раздел «Сессии БД / блокировки» — pg_stat_activity, blocking/blocked/>10min подсветка, kill session с подтверждением; API `GET/POST /api/monitoring/sessions...`, UI monitoring component/service. |
+| 2026-11-29 | KELTNER multiplier fix: `logic_opt_calc_ind_at` учитывает `multiplier` (fallback std_dev/std/multiplier) в `sql/logic_opt.sql` + synced `02_multilogictrade_functions_and_procedures.sql`, применено в live DB. 50571/50572 перезапущены как 688/689; ранние бары до фикса могли быть затронуты. |
+| 2026-11-29 | Idle/full indicator rating guard: `runIndicatorRatingFull` пропускает при активных бэктестах и использует конечный `IDLE_RATING_STATEMENT_TIMEOUT_MS` (default 300000) вместо 0; устраняет блокировку `security_indicator_series`/prep бэктеста. PID 2700 завершён по подтверждению, тестирование не пострадало. |
+
 
 ---
 
@@ -2185,4 +2192,4 @@
 
 Новые инструкции Sergey добавлять **туда** (в начало списка). В этом файле контекста — краткая отсылка и ссылка, без дублирования всего журнала.
 
-Последние (см. USER_INSTRUCTIONS): **202** - 48244 sparkline annual% сверен с блоком; **203** - тренажёр Доля деп., % от базы; **204** - day/night time strip на графике; **205** - security_resume shadow orphan close на resume.
+Последние (см. USER_INSTRUCTIONS): **211** - idle rating lock guard + PID 2700 terminated, Postgres/JS fixes in installers; **210** - 50571/50572 KELTNER multiplier fix, 688/689 restarted; **209** - мониторинг DB sessions/blocking + kill; **208** - MA_bundles.html offline research; **207** - бэктест авто-возобновление.

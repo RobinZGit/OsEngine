@@ -195,6 +195,76 @@
     }
   </section>
 
+  <section class="mon-sessions">
+    <div class="mon-chart-title">
+      Сессии БД / блокировки
+      <small>· всего {{ sessions.length }} · блокирующих/ожидающих {{ blockingSessionsCount }}</small>
+    </div>
+    @if (sessionError) {
+      <p class="mon-error" style="margin:0 0 8px">{{ sessionError }}</p>
+    }
+    <table class="mon-table mon-sessions-table">
+      <thead>
+        <tr>
+          <th style="width:32px"></th>
+          <th>PID</th>
+          <th>Длительность</th>
+          <th>Состояние</th>
+          <th>Ожидание / блокировки</th>
+          <th>Приложение / пользователь</th>
+          <th>Запрос</th>
+          <th style="width:110px">Действие</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of sessions; track row.pid) {
+          <tr [ngClass]="sessionRowClass(row)" class="sess-row" (click)="toggleSession(row.pid)">
+            <td class="sess-expand">{{ isSessionExpanded(row.pid) ? '▾' : '▸' }}</td>
+            <td>{{ row.pid }}</td>
+            <td class="mon-delay-value">{{ hangDurationLabel(row.duration_sec) }}</td>
+            <td>
+              <span class="sess-state">{{ row.state || '—' }}</span>
+              @if (row.is_blocking) { <span class="sess-badge sess-badge-red">блокирует {{ row.blocked_pids.length }}</span> }
+              @if (row.is_blocked) { <span class="sess-badge sess-badge-warn">ждёт {{ row.blocking_pids.length }}</span> }
+              @if (row.duration_sec >= 600) { <span class="sess-badge sess-badge-red">&gt;10 мин</span> }
+            </td>
+            <td>
+              @if (row.wait_event_type || row.wait_event) {
+                <span>{{ row.wait_event_type || '' }} {{ row.wait_event || '' }}</span>
+              }
+              @if (row.blocking_pids.length) { <div class="mon-sub">блокируют: {{ row.blocking_pids.join(', ') }}</div> }
+              @if (row.blocked_pids.length) { <div class="mon-sub">блокирует PID: {{ row.blocked_pids.join(', ') }}</div> }
+            </td>
+            <td>
+              <div>{{ row.application_name || '—' }}</div>
+              <div class="mon-sub">{{ row.usename || '' }}{{ row.client_addr ? ' · ' + row.client_addr : '' }}</div>
+            </td>
+            <td class="col-msg"><div class="mon-sub mon-detail sess-query-short">{{ row.query }}</div></td>
+            <td (click)="$event.stopPropagation()">
+              <button type="button" class="sess-kill-btn" [disabled]="killingSessionPid === row.pid" (click)="killSession(row)">
+                {{ killingSessionPid === row.pid ? '…' : 'Убить' }}
+              </button>
+            </td>
+          </tr>
+          @if (isSessionExpanded(row.pid)) {
+            <tr class="sess-detail-row" [ngClass]="sessionRowClass(row)">
+              <td colspan="8">
+                <div class="sess-detail">
+                  <div><strong>PID:</strong> {{ row.pid }} · <strong>state:</strong> {{ row.state }} · <strong>user:</strong> {{ row.usename }} · <strong>app:</strong> {{ row.application_name }}</div>
+                  <div><strong>backend_start:</strong> {{ row.backend_start }} · <strong>xact_start:</strong> {{ row.xact_start }} · <strong>query_start:</strong> {{ row.query_start }}</div>
+                  <div><strong>wait:</strong> {{ row.wait_event_type || '—' }} {{ row.wait_event || '' }} · <strong>blocking_pids:</strong> {{ row.blocking_pids.join(', ') || '—' }} · <strong>blocked_pids:</strong> {{ row.blocked_pids.join(', ') || '—' }}</div>
+                  <pre class="sess-query-full">{{ row.query }}</pre>
+                </div>
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr><td colspan="8" class="mon-empty">Нет активных сессий.</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
   <section class="monitoring-chart">
     <div class="mon-chart-title">
       Отказы за последний час

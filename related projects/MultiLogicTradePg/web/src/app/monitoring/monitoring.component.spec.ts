@@ -51,6 +51,8 @@ describe('MonitoringComponent (#989)', () => {
     getSummary: jasmine.Spy;
     getDelayAlerts: jasmine.Spy;
     getHangs: jasmine.Spy;
+    getSessions: jasmine.Spy;
+    terminateSession: jasmine.Spy;
     ping: jasmine.Spy;
     notifyRefresh: jasmine.Spy;
   };
@@ -69,6 +71,12 @@ describe('MonitoringComponent (#989)', () => {
       getHangs: jasmine
         .createSpy('getHangs')
         .and.callFake(() => of({ thresholdSec: 30, dbActive: [], recent: [] } as MonitoringHangs)),
+      getSessions: jasmine
+        .createSpy('getSessions')
+        .and.callFake(() => of({ rows: [], now: new Date().toISOString() })),
+      terminateSession: jasmine
+        .createSpy('terminateSession')
+        .and.callFake(() => of({ ok: true, pid: 1, terminated: true })),
       ping: jasmine.createSpy('ping'),
       notifyRefresh: jasmine.createSpy('notifyRefresh'),
     };

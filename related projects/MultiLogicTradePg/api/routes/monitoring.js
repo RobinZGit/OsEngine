@@ -443,4 +443,94 @@ module.exports = function registerMonitoringRoutes(app, ctx) {
       res.status(500).json({ error: err.message });
     }
   });
+
+  // Список сессий БД (pg_stat_activity) с информацией о блокировках.
+  app.get('/api/monitoring/sessions', async (_req, res) => {
+    try {
+      const { rows } = await pool.query(`
+        WITH activity AS (
+          SELECT
+            a.pid,
+            a.usename,
+            a.application_name,
+            a.client_addr::text AS client_addr,
+            a.state,
+            a.wait_event_type,
+            a.wait_event,
+            a.query_start,
+            a.xact_start,
+            a.backend_start,
+            left(a.query, 2000) AS query,
+            pg_blocking_pids(a.pid) AS blocking_pids,
+            EXTRACT(EPOCH FROM (now() - COALESCE(a.query_start, a.xact_start, a.backend_start)))::int AS duration_sec
+          FROM pg_stat_activity a
+          WHERE a.datname = current_database()
+        )
+        SELECT
+          a.*,
+          COALESCE((
+            SELECT array_agg(b.pid ORDER BY b.pid)
+            FROM activity b
+            WHERE a.pid = ANY(b.blocking_pids)
+          ), ARRAY[]::int[]) AS blocked_pids
+        FROM activity a
+        ORDER BY
+          (cardinality(a.blocking_pids) > 0) DESC,
+          (COALESCE(array_length((
+            SELECT array_agg(b.pid) FROM activity b WHERE a.pid = ANY(b.blocking_pids)
+          ), 1), 0) > 0) DESC,
+          a.duration_sec DESC NULLS LAST,
+          a.pid
+      `);
+      const sessions = rows.map((r) => ({
+        ...r,
+        duration_sec: Number(r.duration_sec) || 0,
+        blocking_pids: Array.isArray(r.blocking_pids) ? r.blocking_pids : [],
+        blocked_pids: Array.isArray(r.blocked_pids) ? r.blocked_pids : [],
+        is_blocking: Array.isArray(r.blocked_pids) && r.blocked_pids.length > 0,
+        is_blocked: Array.isArray(r.blocking_pids) && r.blocking_pids.length > 0,
+      }));
+      res.json({ rows: sessions, now: new Date().toISOString() });
+    } catch (err) {
+      console.error('GET /api/monitoring/sessions', err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Завершить сессию БД (pg_terminate_backend). Только в текущей БД.
+  app.post('/api/monitoring/sessions/:pid/terminate', async (req, res) => {
+    const pid = parseId(req.params.pid);
+    if (!pid) return res.status(400).json({ error: 'Некорректный pid' });
+    try {
+      const { rows: targetRows } = await pool.query(
+        `SELECT pid, datname, usename, application_name, state, left(query, 200) AS query
+         FROM pg_stat_activity WHERE pid = $1 AND datname = current_database()`,
+        [pid]
+      );
+      if (targetRows.length === 0) {
+        return res.status(404).json({ error: 'Сессия не найдена в текущей БД', pid });
+      }
+      const target = targetRows[0];
+      const { rows } = await pool.query(`SELECT pg_terminate_backend($1) AS terminated`, [pid]);
+      const terminated = Boolean(rows[0]?.terminated);
+      try {
+        const { writeErrorLog } = require('../lib/error-log');
+        await writeErrorLog(pool, {
+          level: terminated ? 'warning' : 'error',
+          source: 'monitoring',
+          category: 'admin',
+          code: terminated ? 'SESSION_TERMINATED' : 'SESSION_TERMINATE_FAILED',
+          message: terminated
+            ? `Сессия PID ${pid} завершена через мониторинг`
+            : `Не удалось завершить сессию PID ${pid}`,
+          detail: target.query || null,
+          context: { pid, target },
+        });
+      } catch (_e) {}
+      res.json({ ok: terminated, pid, terminated, target });
+    } catch (err) {
+      console.error('POST /api/monitoring/sessions/:pid/terminate', err);
+      res.status(500).json({ error: err.message });
+    }
+  });
 };

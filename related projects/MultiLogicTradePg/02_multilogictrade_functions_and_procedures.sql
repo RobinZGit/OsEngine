@@ -5811,6 +5811,7 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -10846,7 +10847,7 @@ BEGIN
           AND sd.name = 'Open'
           AND ac.name = v_close.action_name
           AND lt.status IN ('filled', 'submitted')
-          AND (lt.bar_dt < v_close.bar_dt OR lt.executed_at <= v_close.executed_at)
+          AND lt.executed_at <= v_close.executed_at
           AND COALESCE(lt.is_shadow, FALSE) = COALESCE(v_close.is_shadow, FALSE)
           AND COALESCE(lt.is_test, FALSE) = COALESCE(v_close.is_test, FALSE)
           AND COALESCE(lt.opt_lane, '') = COALESCE(v_close.opt_lane, '')
@@ -10868,7 +10869,7 @@ BEGIN
               AND sd.name = 'Open'
               AND ac.name = v_close.action_name
               AND lt.status IN ('filled', 'submitted')
-              AND (lt.bar_dt < v_close.bar_dt OR lt.executed_at <= v_close.executed_at)
+              AND lt.executed_at <= v_close.executed_at
               AND COALESCE(lt.is_shadow, FALSE) = COALESCE(v_close.is_shadow, FALSE)
               AND COALESCE(lt.is_test, FALSE) = COALESCE(v_close.is_test, FALSE)
               AND COALESCE(lt.opt_lane, '') = COALESCE(v_close.opt_lane, '')
@@ -10919,7 +10920,7 @@ BEGIN
               AND sd.name = 'Open'
               AND ac.name = v_close.action_name
               AND lt.status IN ('filled', 'submitted')
-              AND (lt.bar_dt < v_close.bar_dt OR lt.executed_at <= v_close.executed_at)
+              AND lt.executed_at <= v_close.executed_at
               AND COALESCE(lt.is_shadow, FALSE) = COALESCE(v_close.is_shadow, FALSE)
               AND COALESCE(lt.is_test, FALSE) = COALESCE(v_close.is_test, FALSE)
               AND COALESCE(lt.opt_lane, '') = COALESCE(v_close.opt_lane, '')
@@ -12246,7 +12247,8 @@ BEGIN
     v_period := parse_signal_param_num(p_params, 'period')::INTEGER;
     v_std := COALESCE(
         parse_signal_param_num(p_params, 'std_dev'),
-        parse_signal_param_num(p_params, 'std')
+        parse_signal_param_num(p_params, 'std'),
+        parse_signal_param_num(p_params, 'multiplier')
     );
 
     -- LINREG OPT: один регресс на (sec, period, std_dev) → LOWER/MIDDLE/UPPER из кэша
@@ -22846,6 +22848,15 @@ BEGIN
                             );
                             IF COALESCE(v_resume_baseline, 0) + COALESCE(v_track_after, 0)
                                >= COALESCE(v_resume_equity, 0) THEN
+                                -- Close orphan shadow positions before unpausing (shadow_resume).
+                                SELECT *
+                                INTO v_closed, p_balance
+                                FROM logic_backtest_close_security(
+                                    p_run_id, p_logic_id, p_account_id, v_sec.security_id,
+                                    p_tf_id, p_bar_dt, TRUE,
+                                    format('shadow_resume:security_resume:%s', v_side_name),
+                                    p_balance, v_side_name
+                                );
                                 IF v_side_name = 'long' THEN
                                     UPDATE logic_backtest_security_state
                                     SET real_trading_paused_long = FALSE,
@@ -26071,6 +26082,7 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
 
 
 

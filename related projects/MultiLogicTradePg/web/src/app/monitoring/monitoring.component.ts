@@ -3,8 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
 import {
+  DbSessionRow,
   DelayAlertRow,
-  DbHangRow,
   ErrorLevel,
   ErrorLogRow,
   MonitoringHangs,
@@ -53,6 +53,11 @@ export class MonitoringComponent implements OnInit, OnDestroy {
   hangs: MonitoringHangs | null = null;
   readonly hangThresholdSec = 30;
 
+  sessions: DbSessionRow[] = [];
+  expandedSessionPids = new Set<number>();
+  killingSessionPid: number | null = null;
+  sessionError: string | null = null;
+
   private pollTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -93,6 +98,10 @@ export class MonitoringComponent implements OnInit, OnDestroy {
     if (!row) return '';
     const when = new Date(row.created_at).toLocaleTimeString('ru-RU');
     return `${row.message} · ${when}`;
+  }
+
+  get blockingSessionsCount(): number {
+    return this.sessions.filter((s) => s.is_blocking || s.is_blocked).length;
   }
 
   levelLabel(level: ErrorLevel): string {
@@ -154,6 +163,45 @@ export class MonitoringComponent implements OnInit, OnDestroy {
     return `${h} ч ${m % 60} мин`;
   }
 
+  toggleSession(pid: number): void {
+    if (this.expandedSessionPids.has(pid)) this.expandedSessionPids.delete(pid);
+    else this.expandedSessionPids.add(pid);
+  }
+
+  isSessionExpanded(pid: number): boolean {
+    return this.expandedSessionPids.has(pid);
+  }
+
+  sessionRowClass(row: DbSessionRow): Record<string, boolean> {
+    const long = (row.duration_sec || 0) >= 600;
+    return {
+      'sess-blocking': !!row.is_blocking,
+      'sess-blocked': !!row.is_blocked,
+      'sess-long': long,
+      'sess-danger': !!row.is_blocking || !!row.is_blocked || long,
+    };
+  }
+
+  killSession(row: DbSessionRow): void {
+    if (this.killingSessionPid) return;
+    const label = `PID ${row.pid}${row.application_name ? ' (' + row.application_name + ')' : ''}`;
+    if (!confirm(`Завершить сессию ${label}?\n\npg_terminate_backend(${row.pid})`)) return;
+    this.killingSessionPid = row.pid;
+    this.sessionError = null;
+    this.monitoring.terminateSession(row.pid).subscribe({
+      next: (res) => {
+        this.killingSessionPid = null;
+        if (!res?.ok) this.sessionError = `Не удалось завершить PID ${row.pid}`;
+        this.load(true);
+      },
+      error: (err) => {
+        this.killingSessionPid = null;
+        this.sessionError = apiErrorMessage(this.appConfig.apiUrl, err);
+        this.load(true);
+      },
+    });
+  }
+
   private load(silent = false): void {
     if (!silent) this.loading = true;
     forkJoin({
@@ -162,11 +210,13 @@ export class MonitoringComponent implements OnInit, OnDestroy {
       summary: this.monitoring.getSummary(),
       delay: this.monitoring.getDelayAlerts().pipe(catchError(() => of(null))),
       hangs: this.monitoring.getHangs(this.hangThresholdSec, 50).pipe(catchError(() => of(null))),
+      sessions: this.monitoring.getSessions().pipe(catchError(() => of(null))),
     }).subscribe({
-      next: ({ errors, stats, summary, delay, hangs }) => {
+      next: ({ errors, stats, summary, delay, hangs, sessions }) => {
         this.errors = errors.rows ?? [];
         this.delayAlerts = delay?.rows ?? [];
         this.hangs = hangs;
+        this.sessions = sessions?.rows ?? [];
         this.chartPoints = (stats.rows ?? []).map((r) => ({
           t: Date.parse(r.ts),
           count: Number(r.count) || 0,

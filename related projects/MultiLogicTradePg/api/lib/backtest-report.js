@@ -61,8 +61,16 @@ function parseDt(raw) {
 }
 
 function asDateOnly(raw) {
-  if (!raw) return '';
-  const s = String(raw);
+  if (raw == null) return '';
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return '';
+    const y = raw.getUTCFullYear();
+    const m = String(raw.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(raw.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(raw).trim();
+  if (!s) return '';
   const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
   return m ? m[1] : '';
 }
