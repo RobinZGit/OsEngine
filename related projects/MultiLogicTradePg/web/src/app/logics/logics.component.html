@@ -894,6 +894,7 @@
                                   type="text"
                                   class="params-input params-input-name"
                                   maxlength="100"
+                                  [disabled]="isParamsLocked(row)"
                                   [ngModel]="getParamsDraft(row.id).name"
                                   (ngModelChange)="onParamsNameChange(row.id, $event)"
                                   (click)="$event.stopPropagation()"
@@ -902,7 +903,13 @@
 
                               </td>
 
-                              <td class="params-hint">Отображается в таблице и в заголовке раскрытой логики. Сохраняется вместе с параметрами.</td>
+                              <td class="params-hint">
+                                @if (isParamsLocked(row)) {
+                                  Сначала отключите логику, затем редактируйте.
+                                } @else {
+                                  Отображается в таблице и в заголовке раскрытой логики. Сохраняется вместе с параметрами.
+                                }
+                              </td>
 
                             </tr>
 
@@ -1542,10 +1549,10 @@
                                 <button
                                   type="button"
                                   class="btn btn-sm btn-ok"
-                                  [disabled]="isParamsSaving(row.id)"
+                                  [disabled]="isParamsSaving(row.id) || isParamsLocked(row)"
                                   (click)="saveTradingParams(row, $event)"
                                 >
-                                  {{ isParamsSaving(row.id) ? 'Сохранение…' : 'Сохранить параметры' }}
+                                  {{ isParamsSaving(row.id) ? 'Сохранение…' : (isParamsLocked(row) ? 'Сначала отключите' : 'Сохранить параметры') }}
                                 </button>
 
                               </td>

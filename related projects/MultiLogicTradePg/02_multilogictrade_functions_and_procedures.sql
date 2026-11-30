@@ -5813,6 +5813,7 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -26297,6 +26298,7 @@ COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 
 
 
+
 -- instrumentId РґР»СЏ GetCandles: ShareBy РїРѕ С‚РёРєРµСЂСѓ (РёСЃРїСЂР°РІР»СЏРµС‚ СѓСЃС‚Р°СЂРµРІС€РёР№ tbank_figi)
 CREATE OR REPLACE FUNCTION resolve_tbank_instrument_id(
     p_security_id INTEGER,
@@ -27592,7 +27594,7 @@ BEGIN
         -- а большой диапазон в один вызов не успевает в statement_timeout).
         SELECT t.sec INTO v_tf_sec FROM timeframes t WHERE t.id = p_timeframe_id;
         IF COALESCE(v_tf_sec, 0) > 60 AND COALESCE(v_tf_sec, 0) < 86400 THEN
-            PERFORM load_prices_moex_resample_chunked(
+            CALL load_prices_moex_resample_chunked(
                 p_security_id, p_timeframe_id, p_date_from, p_date_to
             );
         END IF;

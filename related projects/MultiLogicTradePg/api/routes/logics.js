@@ -249,11 +249,17 @@ app.put('/api/logic-params', async (req, res) => {
   }
   try {
     const { rows: exists } = await pool.query(
-      'SELECT id FROM logics WHERE id = $1',
+      'SELECT id, is_enabled FROM logics WHERE id = $1',
       [logicId]
     );
     if (exists.length === 0) {
       res.status(404).json({ error: 'Logic not found' });
+      return;
+    }
+    if (exists[0].is_enabled) {
+      res.status(409).json({
+        error: 'Сначала отключите логику, затем меняйте параметры',
+      });
       return;
     }
     const trading = await saveTradingParams(pool, logicId, parsed);
@@ -617,6 +623,14 @@ app.put('/api/logics/:id', async (req, res) => {
     if (existing.rows.length === 0) {
       await client.query('ROLLBACK');
       res.status(404).json({ error: 'Logic not found' });
+      return;
+    }
+    // Включённую логику редактировать нельзя: только выключение через PUT/PATCH.
+    if (existing.rows[0].is_enabled && parsed.is_enabled !== false) {
+      await client.query('ROLLBACK');
+      res.status(409).json({
+        error: 'Сначала отключите логику, затем редактируйте',
+      });
       return;
     }
     const prevAccountId = Number(existing.rows[0].account_id);

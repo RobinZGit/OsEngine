@@ -160,7 +160,7 @@ BEGIN
         -- а большой диапазон в один вызов не успевает в statement_timeout).
         SELECT t.sec INTO v_tf_sec FROM timeframes t WHERE t.id = p_timeframe_id;
         IF COALESCE(v_tf_sec, 0) > 60 AND COALESCE(v_tf_sec, 0) < 86400 THEN
-            PERFORM load_prices_moex_resample_chunked(
+            CALL load_prices_moex_resample_chunked(
                 p_security_id, p_timeframe_id, p_date_from, p_date_to
             );
         END IF;

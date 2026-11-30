@@ -2378,8 +2378,20 @@ export class LogicsComponent implements OnInit, OnDestroy {
     return this.savingParamsIds.has(logicId);
   }
 
+  /** Включённую логику редактировать нельзя — сначала выключить. */
+  isParamsLocked(row: LogicRow): boolean {
+    return Boolean(row.is_enabled);
+  }
+
   saveTradingParams(row: LogicRow, event: Event): void {
     event.stopPropagation();
+    if (this.isParamsLocked(row)) {
+      this.paramsSaveErrors.set(
+        row.id,
+        'Сначала отключите логику, затем меняйте параметры'
+      );
+      return;
+    }
     const draft = this.getParamsDraft(row.id);
     const position_size_base = this.normalizePositionSizeBase(
       draft.position_size_base
@@ -2591,25 +2603,30 @@ export class LogicsComponent implements OnInit, OnDestroy {
           is_enabled: row.is_enabled,
           note: row.note ?? null,
         })
+        .pipe(timeout(30_000))
         .subscribe({
           next: (updated) => {
             row.name = updated.name;
             const local = this.logics.find((l) => l.id === row.id);
             if (local) local.name = updated.name;
-            saveParams().subscribe({
-              next: afterParamsSaved,
-              error: onSaveError,
-            });
+            saveParams()
+              .pipe(timeout(30_000))
+              .subscribe({
+                next: afterParamsSaved,
+                error: onSaveError,
+              });
           },
           error: onSaveError,
         });
       return;
     }
 
-    saveParams().subscribe({
-      next: afterParamsSaved,
-      error: onSaveError,
-    });
+    saveParams()
+      .pipe(timeout(30_000))
+      .subscribe({
+        next: afterParamsSaved,
+        error: onSaveError,
+      });
   }
 
   formatMoney(value: number | null | undefined): string {
