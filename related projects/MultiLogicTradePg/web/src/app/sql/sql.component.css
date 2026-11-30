@@ -1,0 +1,264 @@
+.page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 1.5rem 1.5rem;
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+.page-header {
+  margin-bottom: 1rem;
+  flex-shrink: 0;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: 0.35rem 0 0;
+  color: #555;
+}
+
+.sql-layout {
+  display: flex;
+  gap: 1rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sql-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.editor-panel {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0.85rem;
+  flex-shrink: 0;
+}
+
+.editor-panel label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.sql-input {
+  width: 100%;
+  min-height: 170px;
+  resize: vertical;
+  box-sizing: border-box;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  padding: 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  white-space: pre;
+  overflow: auto;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+}
+
+.btn-run {
+  background: #16a34a;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.5rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-run:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.rows-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 400;
+}
+
+.rows-label select {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.toolbar-hint {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.error-banner {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-left: 4px solid #dc2626;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.error-banner strong {
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+.error-banner p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.result-meta {
+  font-size: 0.9rem;
+  color: #374151;
+  flex-shrink: 0;
+}
+
+.truncated {
+  color: #b45309;
+}
+
+.duration {
+  color: #6b7280;
+}
+
+.result-scroll {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.result-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.result-table th,
+.result-table td {
+  border: 1px solid #e5e7eb;
+  padding: 0.35rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result-table th {
+  background: #f3f4f6;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.result-table .row-num {
+  color: #9ca3af;
+  text-align: right;
+  width: 3rem;
+}
+
+.result-table .empty {
+  text-align: center;
+  color: #6b7280;
+}
+
+.presets-panel {
+  flex: 0 0 330px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0.85rem;
+}
+
+.presets-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.presets-hint {
+  margin: 0.35rem 0 0.65rem;
+  color: #6b7280;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+.presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  text-align: left;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  cursor: pointer;
+}
+
+.preset:hover {
+  background: #f3f4f6;
+  border-color: #cbd5e1;
+}
+
+.preset.selected {
+  background: #ecfdf5;
+  border-color: #16a34a;
+}
+
+.preset-title {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.preset-hint {
+  color: #6b7280;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 900px) {
+  .sql-layout {
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .presets-panel {
+    flex: 0 0 auto;
+  }
+}

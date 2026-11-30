@@ -5,6 +5,7 @@ import { IndicatorsComponent } from './indicators/indicators.component';
 import { TerminalComponent } from './terminal/terminal.component';
 import { MonitoringComponent } from './monitoring/monitoring.component';
 import { TrainerComponent } from './trainer/trainer.component';
+import { SqlComponent } from './sql/sql.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'operations', pathMatch: 'full' },
@@ -14,5 +15,6 @@ export const routes: Routes = [
   { path: 'trainer', component: TrainerComponent },
   { path: 'monitoring', component: MonitoringComponent },
   { path: 'indicators', component: IndicatorsComponent },
+  { path: 'sql', component: SqlComponent },
   { path: '**', redirectTo: 'operations' },
 ];

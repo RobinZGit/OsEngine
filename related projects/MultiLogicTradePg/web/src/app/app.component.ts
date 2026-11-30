@@ -179,6 +179,9 @@ import { assetUrl } from './shared/asset-url';
           <span class="tab-error-text">({{ monitoringText }})</span>
         }
       </a>
+      <a routerLink="/sql" routerLinkActive="active">
+        SQL
+      </a>
     </nav>
     <main>
       <router-outlet />

@@ -48,6 +48,7 @@ const registerOpsRoutes = require('./routes/ops');
 const registerTerminalRoutes = require('./routes/terminal');
 const registerMonitoringRoutes = require('./routes/monitoring');
 const registerTrainerRoutes = require('./routes/trainer');
+const registerSqlRoutes = require('./routes/sql');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -142,6 +143,7 @@ registerOpsRoutes(app, ctx);
 registerTerminalRoutes(app, ctx);
 registerMonitoringRoutes(app, ctx);
 registerTrainerRoutes(app, ctx);
+registerSqlRoutes(app, ctx);
 
 app.use((_req, res) => {
   res.status(404).json({

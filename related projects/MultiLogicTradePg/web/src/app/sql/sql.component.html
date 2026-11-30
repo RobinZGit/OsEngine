@@ -1,0 +1,100 @@
+<section class="page page-scroll">
+  <header class="page-header">
+    <h1>SQL</h1>
+    <p class="subtitle">Терминал PostgreSQL только для чтения: SELECT / WITH / EXPLAIN</p>
+  </header>
+
+  <div class="sql-layout scroll-list">
+    <div class="sql-main">
+      <div class="editor-panel">
+        <label for="sql-input">Запрос PostgreSQL</label>
+        <textarea
+          id="sql-input"
+          class="sql-input"
+          spellcheck="false"
+          autocomplete="off"
+          [(ngModel)]="sqlText"
+          (ngModelChange)="selectedPresetId = ''"
+        ></textarea>
+        <div class="toolbar">
+          <button
+            type="button"
+            class="btn-run"
+            [disabled]="running || !sqlText.trim()"
+            (click)="run()"
+          >
+            {{ running ? 'Выполнение…' : 'Выполнить' }}
+          </button>
+          <label class="rows-label">
+            Макс. строк
+            <select [(ngModel)]="maxRows">
+              <option [ngValue]="50">50</option>
+              <option [ngValue]="200">200</option>
+              <option [ngValue]="500">500</option>
+            </select>
+          </label>
+          <span class="toolbar-hint">Один запрос · таймаут 5 с · только чтение</span>
+        </div>
+      </div>
+
+      @if (error) {
+        <div class="error-banner" role="alert">
+          <strong>Ошибка запроса</strong>
+          <p>{{ error }}</p>
+        </div>
+      }
+
+      @if (result) {
+        <div class="result-meta">
+          Строк: {{ result.rowCount }}
+          @if (result.truncated) { <span class="truncated">— показаны первые {{ result.maxRows }} строк</span> }
+          <span class="duration">· {{ result.durationMs }} мс</span>
+        </div>
+        <div class="result-scroll scroll-list-panel-tall">
+          <table class="result-table">
+            <thead>
+              <tr>
+                <th class="row-num">#</th>
+                @for (column of result.columns; track $index) {
+                  <th>{{ column }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of result.rows; track $index) {
+                <tr>
+                  <td class="row-num">{{ $index + 1 }}</td>
+                  @for (cell of row; track $index) {
+                    <td>{{ formatCell(cell) }}</td>
+                  }
+                </tr>
+              } @empty {
+                <tr>
+                  <td class="empty" [attr.colspan]="result.columns.length + 1">Пустой результат</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    <aside class="presets-panel">
+      <h2>Стандартные запросы</h2>
+      <p class="presets-hint">Нажмите запрос — он подставится в терминал.</p>
+      <div class="presets-list scroll-list-panel-tall">
+        @for (preset of presets; track preset.id; let i = $index) {
+          <button
+            type="button"
+            class="preset"
+            [class.selected]="selectedPresetId === preset.id"
+            (click)="selectPreset(preset)"
+          >
+            <span class="preset-title">{{ i + 1 }}. {{ preset.title }}</span>
+            <span class="preset-hint">{{ preset.hint }}</span>
+          </button>
+        }
+      </div>
+    </aside>
+  </div>
+</section>
