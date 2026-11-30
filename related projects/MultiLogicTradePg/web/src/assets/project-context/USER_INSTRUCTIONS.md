@@ -1285,5 +1285,7 @@
 Коммит: [20715dda](https://github.com/RobinZGit/OsEngine/commit/20715dda24aeef1ecef95e3fd25a303549673cec)
 
 214. Включённую логику нельзя редактировать: в UI поля имени/параметров и кнопка «Сохранить параметры» заблокированы, пока логика включена; API отдаёт 409 на `PUT /api/logics/:id` и `PUT /api/logic-params` для включённой логики (разрешено только выключение). Сохранение параметров получило таймаут 30 с — спиннер больше не зависает при отсутствии ответа. Исправлен 500 на `GET /api/logic-trades/equity-curve`: пустые числовые `logic_params` (`initial_balance`, `max_order_amount`, `order_gap_buffer_pct`, `max_open_gap_pct`) теперь приводятся к NULL через `NULLIF(param_value, '')`, а не к пустой строке в `numeric`.
+Коммит: [e3f9257c](https://github.com/RobinZGit/OsEngine/commit/e3f9257c541cc73f0302e150b08d986085be7555)
 
 215. Загрузка цен: исправлена ошибка `load_prices_moex_resample_chunked(integer, integer, date, date) — процедура` при fallback на MOEX для интрадей-таймфреймов (M5/M15): процедуру пытались вызвать через `PERFORM`, теперь вызывается через `CALL`. Раньше падала догрузка M1→M10/M15 по бумагам SBGB/SBRB/TBRU/TOFZ/TLCB (sec 7064–7068), когда T-Bank не отдавал данные; теперь цены догружаются и сигналы по этим бумагам не пропускаются.
+Коммит: [e3f9257c](https://github.com/RobinZGit/OsEngine/commit/e3f9257c541cc73f0302e150b08d986085be7555)
