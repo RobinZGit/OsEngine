@@ -1,5 +1,5 @@
 ﻿Product: MultiLogicTradePg
-Version: 1.0.646
-Build: 646
-Built: 2026-11-30 10:08:33
-Git: b4b564fe
+Version: 1.0.647
+Build: 647
+Built: 2026-11-30 11:30:20
+Git: 3da573ce

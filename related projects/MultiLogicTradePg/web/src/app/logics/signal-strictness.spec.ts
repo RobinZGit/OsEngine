@@ -100,6 +100,20 @@ describe('signal-strictness (#1030/#1033)', () => {
     expect(strictnessPositionFromFormula('@ROC(period=10)', [])).toBe(50);
   });
 
+  it('without a default in the dictionary, current value is the middle (#216)', () => {
+    const keltner: IndicatorParamBound[] = [
+      { indicator_code: 'KELTNER', param_key: 'period', strict_value: 100, loose_value: 10, is_integer: true },
+      { indicator_code: 'KELTNER', param_key: 'atr_period', strict_value: 50, loose_value: 5, is_integer: true },
+      { indicator_code: 'KELTNER', param_key: 'multiplier', strict_value: 4, loose_value: 1, is_integer: false },
+    ];
+    const f = '@KELTNER(period=20,multiplier=2,atr_period=20,series=LOWER) pp < VALUE';
+    expect(strictnessPositionFromFormula(f, keltner, 'KELTNER')).toBe(50);
+    expect(applyStrictnessToFormula(f, keltner, 50, 'KELTNER')).toBe(f);
+    // при движении вправо/влево параметры меняются от текущих, а не от середины диапазона
+    expect(applyStrictnessToFormula(f, keltner, 0, 'KELTNER')).toContain('atr_period=50');
+    expect(applyStrictnessToFormula(f, keltner, 100, 'KELTNER')).toContain('atr_period=5');
+  });
+
   it('row background: light red on strict, white in the middle, light blue on loose', () => {
     expect(strictnessRowBackground(0)).toBe('rgb(252, 205, 211)');
     expect(strictnessRowBackground(50)).toBe('rgb(255, 255, 255)');

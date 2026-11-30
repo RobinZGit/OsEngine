@@ -286,7 +286,16 @@ DECLARE
     v_tf_side TEXT;
     v_tf_kind TEXT;
     v_tf_time TEXT;
+    -- #216: живой цикл сделок держит этот advisory lock; рейтинг обязан уступать,
+    -- иначе его длинная транзакция на indicator_values ловит lock timeout в
+    -- расчёте стохастика (trade.indicator.error).
+    v_trade_lock BIGINT := hashtext('multilogictrade_run_trade_cycle');
 BEGIN
+    IF NOT pg_try_advisory_lock(v_trade_lock) THEN
+        RETURN -2; -- сигнал обёртке: уступили, но не помечаем прогон как выполненный
+    END IF;
+    PERFORM pg_advisory_unlock(v_trade_lock);
+
     -- сэмплы живут сутки (как прочие диагностические записи)
     DELETE FROM indicator_rating_sample
     WHERE computed_at < CURRENT_TIMESTAMP - INTERVAL '24 hours';
@@ -401,6 +410,13 @@ BEGIN
         FOR v_pair IN
             SELECT security_id, tf, logic_id FROM irt_pairs ORDER BY security_id, tf
         LOOP
+            -- #216: цикл сделок мог стартовать во время рейтинга — прерываемся
+            -- на границе пар, чтобы освободить блокировки indicator_values.
+            IF NOT pg_try_advisory_lock(v_trade_lock) THEN
+                RETURN -2;
+            END IF;
+            PERFORM pg_advisory_unlock(v_trade_lock);
+
             BEGIN
                 -- Значения индикатора: один расчёт на пару (бумага × ТФ).
                 CALL ensure_security_indicator_series(v_pair.security_id, v_ind.id);
@@ -412,6 +428,13 @@ BEGIN
                 CALL sync_security_indicator_series_for_indicator(
                     v_pair.security_id, v_ind.id, v_pair.tf, NULL, v_bars, TRUE
                 );
+
+                -- #216: после синхронизации серии держим блокировки строк — перед
+                -- тяжёлым запросом ещё раз уступаем живой торговле.
+                IF NOT pg_try_advisory_lock(v_trade_lock) THEN
+                    RETURN -2;
+                END IF;
+                PERFORM pg_advisory_unlock(v_trade_lock);
 
                 -- Тяжёлый запрос собираем как динамический SQL с литералами: статический
                 -- SQL в plpgsql планируется с параметрами и получает негодный план
@@ -704,7 +727,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION run_indicator_rating_test(INTEGER, INTEGER, INTEGER, INTEGER, INTEGER, NUMERIC, INTEGER, INTEGER, INTEGER[]) IS
-'Тест вычислимых индикаторов: лучший ход до крайней точки среди загруженных будущих свечей, % годовых по времени удержания, порог сигналов и обрезка выбросов; p_logic_id — юниверс пар одной логики (NULL — все логики; если логик нет — откат к бумагам с недавними свечами, любой активный ТФ, чтобы считать без простоя); p_indicator_id — считать только этот индикатор по внутридневным бумагам со свежими M1 (ручной расчёт по кнопке), p_timeframe_ids — ограничить набор ТФ (по умолчанию для ручного расчёта M1..H1); наполняет indicator_rating_sample / indicator_rating / indicator_rating_timeframe (рейтинг в разрезе ТФ + окно свечей) / indicator_rating_universe (бумаги расчёта)';
+'Тест вычислимых индикаторов: лучший ход до крайней точки среди загруженных будущих свечей, % годовых по времени удержания, порог сигналов и обрезка выбросов; p_logic_id — юниверс пар одной логики (NULL — все логики; если логик нет — откат к бумагам с недавними свечами, любой активный ТФ, чтобы считать без простоя); p_indicator_id — считать только этот индикатор по внутридневным бумагам со свежими M1 (ручной расчёт по кнопке), p_timeframe_ids — ограничить набор ТФ (по умолчанию для ручного расчёта M1..H1); наполняет indicator_rating_sample / indicator_rating / indicator_rating_timeframe (рейтинг в разрезе ТФ + окно свечей) / indicator_rating_universe (бумаги расчёта); -2 — уступили живому циклу сделок';
 
 -- Безопасная обёртка для фонового вызова: троттл + advisory lock + глушение ошибок.
 -- Возврат: 1 — считалось, 0 — пропущено (троттл/занято), -1 — ошибка (записана в indicator_rating_run).
@@ -715,6 +738,7 @@ RETURNS INTEGER
 LANGUAGE plpgsql AS $$
 DECLARE
     v_lock BIGINT := hashtext('indicator_rating_test');
+    v_res INTEGER;
 BEGIN
     IF EXISTS (
         SELECT 1 FROM indicator_rating_run
@@ -729,7 +753,11 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM run_indicator_rating_test();
+        v_res := run_indicator_rating_test();
+        IF v_res = -2 THEN
+            PERFORM pg_advisory_unlock(v_lock);
+            RETURN 0; -- уступили живой торговле, повторим в следующем цикле
+        END IF;
         INSERT INTO indicator_rating_run (id, last_run_at, last_status, last_message, updated_at)
         VALUES (TRUE, CURRENT_TIMESTAMP, 1, NULL, CURRENT_TIMESTAMP)
         ON CONFLICT (id) DO UPDATE SET
@@ -769,6 +797,7 @@ RETURNS INTEGER
 LANGUAGE plpgsql AS $$
 DECLARE
     v_lock BIGINT := hashtext('indicator_rating_test');
+    v_res INTEGER;
 BEGIN
     IF p_logic_id IS NULL THEN
         RETURN 0;
@@ -787,7 +816,11 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM run_indicator_rating_test(p_logic_id => p_logic_id);
+        v_res := run_indicator_rating_test(p_logic_id => p_logic_id);
+        IF v_res = -2 THEN
+            PERFORM pg_advisory_unlock(v_lock);
+            RETURN 0; -- уступили живой торговле, повторим в следующем цикле
+        END IF;
         INSERT INTO indicator_rating_logic_run (logic_id, last_run_at, last_status, last_message, updated_at)
         VALUES (p_logic_id, CURRENT_TIMESTAMP, 1, NULL, CURRENT_TIMESTAMP)
         ON CONFLICT (logic_id) DO UPDATE SET
@@ -831,6 +864,7 @@ RETURNS INTEGER
 LANGUAGE plpgsql AS $$
 DECLARE
     v_lock BIGINT := hashtext('indicator_rating_test');
+    v_res INTEGER;
     v_secs INTEGER[];
     v_from DATE;
     v_to DATE := CURRENT_DATE;
@@ -890,10 +924,14 @@ BEGIN
             CALL indicator_rating_resample_intraday(v_secs, v_intraday, v_from, v_to);
         END IF;
 
-        PERFORM run_indicator_rating_test(
+        v_res := run_indicator_rating_test(
             p_indicator_id => p_indicator_id,
             p_timeframe_ids => v_intraday
         );
+        IF v_res = -2 THEN
+            PERFORM pg_advisory_unlock(v_lock);
+            RETURN 0; -- уступили живой торговле, повторим при следующем нажатии
+        END IF;
 
         INSERT INTO indicator_rating_manual_run (indicator_id, last_run_at, last_status, last_message, updated_at)
         VALUES (p_indicator_id, CURRENT_TIMESTAMP, 1, NULL, CURRENT_TIMESTAMP)

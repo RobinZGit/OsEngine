@@ -163,6 +163,8 @@ async function runTradeCycle(pool, opts = {}) {
   cycleStartedAt = Date.now();
   const client = await pool.connect();
   let locked = false;
+  let cycleFinished = false;
+  let logics = [];
   try {
     const requireUi = await isTradeRunnerUiRequired(client);
     if (
@@ -195,7 +197,7 @@ async function runTradeCycle(pool, opts = {}) {
       return { skipped: true, reason: 'ui_inactive', require_ui: true };
     }
 
-    const { rows: logics } = await client.query(
+    ({ rows: logics } = await client.query(
       `
       SELECT l.id, l.is_enabled, COALESCE(l.use_as_terminal_signal, FALSE) AS use_sig
       FROM logics l
@@ -211,7 +213,7 @@ async function runTradeCycle(pool, opts = {}) {
       ORDER BY l.id
       `,
       [['pending', 'loading_prices', 'loading_indicators', 'running']]
-    );
+    ));
 
     let processed = 0;
     let created = 0;
@@ -277,13 +279,10 @@ async function runTradeCycle(pool, opts = {}) {
       }
     }
 
-    // #994-доработка: пристраиваем фоновый пересчёт рейтинга индикаторов к
-    // отработавшим логикам (юниверс — их пары). Не блокирует цикл (см. хелпер).
-    scheduleIndicatorRatingForLogics(pool, logics.map((r) => r.id));
-    // #994-доработка: если активных/сигнальных логик нет — полный прогон по
-    // бумагам с недавними свечами (любой активный ТФ), чтобы рейтинг обновлялся
-    // всегда. Троттл по времени внутри run_indicator_rating_test_safe.
-    if (logics.length === 0) scheduleIndicatorRatingIdle(pool);
+    // #994/#216: рейтинг индикаторов запускается ПОСЛЕ снятия блокировки цикла
+    // (см. finally). Раньше он стартовал здесь, пока цикл ещё держит
+    // multilogictrade_run_trade_cycle, и его длинная транзакция с indicator_values
+    // ловила lock timeout в живом расчёте стохастика.
 
     // #972/#984: финализируем созревшие отложенные подтверждения сигналов — сверяем
     // направление с ЖИВОЙ ценой T-Bank (не со свечой стоп-ТФ, которая у логик не
@@ -351,6 +350,7 @@ async function runTradeCycle(pool, opts = {}) {
     };
     lastCycleOut = out;
     lastSkipReason = '';
+    cycleFinished = true;
 
     if (processed === 0 && skippedBacktest > 0 && enabledN > 0) {
       await touchLastOkDb(client, 'node-backtest-skip');
@@ -384,6 +384,15 @@ async function runTradeCycle(pool, opts = {}) {
     client.release();
     running = false;
     cycleStartedAt = 0;
+
+    // #216: только теперь цикл точно не держит advisory lock и не мешает рейтингу.
+    if (cycleFinished) {
+      if (logics.length > 0) {
+        scheduleIndicatorRatingForLogics(pool, logics.map((r) => r.id));
+      } else {
+        scheduleIndicatorRatingIdle(pool);
+      }
+    }
   }
 }
 

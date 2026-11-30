@@ -70,17 +70,22 @@ export function applyStrictnessToFormula(
 ): string {
   const p = Math.min(100, Math.max(0, Number(position) || 0)) / 100;
   const byKey = new Map(bounds.map((b) => [b.param_key, b]));
-  const rewrite = (text: string): string =>
-    text.replace(
+  const rewrite = (text: string): string => {
+    const current = formulaParamValues(text);
+    return text.replace(
       /([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(-?\d+(?:[.,]\d+)?)/g,
       (whole, key: string) => {
         const b = byKey.get(key);
         if (!b) return whole;
         const strict = Number(b.strict_value);
         const loose = Number(b.loose_value);
+        //нет дефолта в справочнике — серединой считаем текущее значение формулы,
+        //иначе на удалённой БД ползунок сдвигает параметры даже без перетаскивания
         const mid = Number.isFinite(Number(b.default_value))
           ? Number(b.default_value)
-          : (strict + loose) / 2;
+          : Number.isFinite(current[key])
+            ? current[key]
+            : (strict + loose) / 2;
         if (!Number.isFinite(strict) || !Number.isFinite(loose)) return whole;
         let v: number;
         if (p <= 0.5) {
@@ -92,6 +97,7 @@ export function applyStrictnessToFormula(
         return `${key}=${v}`;
       }
     );
+  };
 
   const src = String(formula || '');
   const code = String(indicatorCode || '').trim().toUpperCase();
@@ -141,9 +147,10 @@ export function strictnessPositionFromFormula(
     const loose = Number(b.loose_value);
     if (!Number.isFinite(cur) || !Number.isFinite(strict) || !Number.isFinite(loose)) continue;
     if (strict === loose) continue;
+    //нет дефолта — текущее значение и есть середина, ползунок остаётся на 50
     const mid = Number.isFinite(Number(b.default_value))
       ? Number(b.default_value)
-      : (strict + loose) / 2;
+      : cur;
     let p: number;
     if (cur >= mid && mid !== strict) {
       p = 50 * ((cur - strict) / (mid - strict));

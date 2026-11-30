@@ -981,7 +981,6 @@ INSERT INTO indicator_param_bounds (indicator_code, param_key, strict_value, loo
     ('KELTNER', 'multiplier', 4, 1, FALSE),
     ('KELTNER', 'atr_period', 50, 5, TRUE),
     ('SOLDIERS', 'period', 10, 2, TRUE),
-    ('KELTNER', 'period', 50, 10, TRUE),
     ('PSAR', 'step', 0.05, 0.01, FALSE),
     ('PSAR', 'max', 0.5, 0.1, FALSE)
 ON CONFLICT (indicator_code, param_key) DO NOTHING;
@@ -1005,6 +1004,20 @@ FROM (VALUES
 ) AS v(code, key, def)
 WHERE b.indicator_code = v.code AND b.param_key = v.key
   AND b.default_value IS DISTINCT FROM v.def;
+
+-- #216: канонические границы KELTNER — на уже существующих БД старый
+-- ('KELTNER','period',50,10) и отсутствующие default_value для multiplier/atr_period
+-- заставляли ползунок «строже/мягче» ставить неверные значения (atr_period → 0).
+INSERT INTO indicator_param_bounds (indicator_code, param_key, strict_value, loose_value, is_integer, default_value)
+VALUES
+    ('KELTNER', 'period', 100, 10, TRUE, 20),
+    ('KELTNER', 'multiplier', 4, 1, FALSE, 2),
+    ('KELTNER', 'atr_period', 50, 5, TRUE, 20)
+ON CONFLICT (indicator_code, param_key) DO UPDATE SET
+    strict_value = EXCLUDED.strict_value,
+    loose_value = EXCLUDED.loose_value,
+    is_integer = EXCLUDED.is_integer,
+    default_value = EXCLUDED.default_value;
 
 -- Шаблоны расчёта (функция + параметры; :series подставляется для каждой линии индикатора)
 UPDATE indicators SET script = 'SELECT calc_ind_rsi(:period, :series, :security_id, :timeframe_id, :dt, :indicator_id)' WHERE code = 'RSI';
