@@ -5524,6 +5524,269 @@ $$;
 COMMENT ON FUNCTION calc_ind_square(INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, TIMESTAMP, INTEGER) IS
 'Скаляр SQUARE-канала на баре — через calc_ind_square_array';
 
+-- ========== POLY: полиномиальная регрессияdegree=1|2|3, ширина k·ATR(Wilder) ==========
+-- Отличие от SQUARE: степень задаётся параметром, а границы канала считаются
+-- через ATR, а не через σ остатков. x центрирован: x_j = j − (period−1)/2,
+-- поэтому Mid — значение МНК-полинома на последнем баре окна.
+-- Серии: VALUE/MIDDLE, UPPER, LOWER, SLOPE (мгновенный наклон в конце окна),
+-- C (коэффициент старшей степени).
+CREATE OR REPLACE FUNCTION calc_ind_poly_array(
+    p_degree INTEGER,
+    p_period INTEGER,
+    p_atr_period INTEGER,
+    p_width_k NUMERIC,
+    p_series VARCHAR,
+    p_security_id INTEGER,
+    p_timeframe_id INTEGER,
+    p_point_count INTEGER DEFAULT 100,
+    p_end_dt TIMESTAMP DEFAULT NULL
+)
+RETURNS TABLE (dt TIMESTAMP, value NUMERIC)
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    v_end TIMESTAMP;
+    v_bars INTEGER;
+    v_dts TIMESTAMP[];
+    v_closes NUMERIC[];
+    v_highs NUMERIC[];
+    v_lows NUMERIC[];
+    v_atrs NUMERIC[] := ARRAY[]::NUMERIC[];
+    v_n INTEGER;
+    v_degree INTEGER;
+    v_period INTEGER;
+    v_atr_period INTEGER;
+    v_k NUMERIC;
+    v_ser TEXT;
+    v_start INTEGER;
+    v_center NUMERIC;
+    v_x NUMERIC;
+    v_x_end NUMERIC;
+    v_y NUMERIC;
+    v_tr NUMERIC;
+    v_prev_close NUMERIC;
+    v_tr_sum NUMERIC := 0;
+    v_atr NUMERIC;
+    v_w NUMERIC;
+    v_mid NUMERIC;
+    v_slope NUMERIC;
+    v_top NUMERIC;
+    v_pivot NUMERIC;
+    v_factor NUMERIC;
+    v_tmp NUMERIC;
+    v_pow NUMERIC[];
+    v_sum NUMERIC[];
+    v_rhs NUMERIC[];
+    v_mat NUMERIC[];
+    v_coef NUMERIC[];
+    m INTEGER;
+    i INTEGER;
+    j INTEGER;
+    k INTEGER;
+    r INTEGER;
+    c INTEGER;
+    cc INTEGER;
+    piv INTEGER;
+    ii INTEGER;
+BEGIN
+    v_ser := upper(btrim(COALESCE(p_series, 'VALUE')));
+    IF v_ser NOT IN ('VALUE', 'MIDDLE', 'UPPER', 'LOWER', 'SLOPE', 'C') THEN
+        RETURN;
+    END IF;
+    IF v_ser = 'VALUE' THEN v_ser := 'MIDDLE'; END IF;
+
+    v_degree := COALESCE(p_degree, 2);
+    IF v_degree NOT IN (1, 2, 3) THEN RETURN; END IF;
+    v_period := GREATEST(COALESCE(p_period, 20), v_degree + 1);
+    v_atr_period := GREATEST(COALESCE(p_atr_period, 20), 1);
+    v_k := GREATEST(COALESCE(p_width_k, 2.75), 0);
+
+    v_end := ind_resolve_end_dt(p_security_id, p_timeframe_id, p_end_dt);
+    IF v_end IS NULL THEN RETURN; END IF;
+    v_bars := ind_warmup_bars(GREATEST(v_period, v_atr_period), p_point_count);
+
+    SELECT array_agg(x.dt ORDER BY x.dt),
+           array_agg(x.close_price ORDER BY x.dt),
+           array_agg(x.high_price ORDER BY x.dt),
+           array_agg(x.low_price ORDER BY x.dt),
+           COUNT(*)::INTEGER
+    INTO v_dts, v_closes, v_highs, v_lows, v_n
+    FROM (
+        SELECT p.dt, p.close_price, p.high_price, p.low_price
+        FROM prices p
+        WHERE p.security_id = p_security_id AND p.timeframe_id = p_timeframe_id AND p.dt <= v_end
+        ORDER BY p.dt DESC LIMIT v_bars
+    ) x;
+
+    IF v_n IS NULL OR v_n < GREATEST(v_period, v_atr_period) THEN RETURN; END IF;
+
+    v_start := GREATEST(v_period, v_atr_period, v_n - GREATEST(COALESCE(p_point_count, 100), 1) + 1);
+    v_center := (v_period - 1)::NUMERIC / 2;
+    v_x_end := v_center;
+    m := v_degree + 1;
+
+    -- Явная инициализация: присваивание по индексу к NULL-массиву задаёт
+    -- нижнюю границу индекса от первого записанного элемента.
+    v_pow := array_fill(0::NUMERIC, ARRAY[2 * v_degree + 2]);
+    v_sum := array_fill(0::NUMERIC, ARRAY[2 * v_degree + 1]);
+    v_rhs := array_fill(0::NUMERIC, ARRAY[m]);
+    v_mat := array_fill(0::NUMERIC, ARRAY[m * (m + 1)]);
+    v_coef := array_fill(0::NUMERIC, ARRAY[m]);
+
+    -- ATR(Wilder) — как calc_ind_atr_array: TR считается со 2-го бара,
+    -- первое значение = среднее TR баров 2..atr_period, затем сглаживание 1/atr_period.
+    v_atrs := array_fill(NULL::NUMERIC, ARRAY[v_n]);
+    FOR i IN 2 .. v_n LOOP
+        v_prev_close := v_closes[i - 1];
+        v_tr := GREATEST(
+            v_highs[i] - v_lows[i],
+            abs(v_highs[i] - v_prev_close),
+            abs(v_lows[i] - v_prev_close)
+        );
+        IF v_atr_period = 1 THEN
+            v_atr := v_tr;
+        ELSIF i <= v_atr_period THEN
+            v_tr_sum := v_tr_sum + v_tr;
+            IF i = v_atr_period THEN
+                v_atr := v_tr_sum / v_atr_period;
+            END IF;
+        ELSIF v_atr IS NOT NULL THEN
+            v_atr := (v_atr * (v_atr_period - 1) + v_tr) / v_atr_period;
+        END IF;
+        v_atrs[i] := v_atr;
+    END LOOP;
+
+    <<bars_loop>>
+    FOR i IN v_start .. v_n LOOP
+        FOR k IN 0 .. (2 * v_degree) LOOP
+            v_sum[k + 1] := 0;
+        END LOOP;
+        FOR k IN 0 .. v_degree LOOP
+            v_rhs[k + 1] := 0;
+        END LOOP;
+
+        FOR j IN 0 .. (v_period - 1) LOOP
+            v_x := j::NUMERIC - v_center;
+            v_y := v_closes[i - v_period + 1 + j];
+            v_pow[1] := 1;
+            FOR k IN 1 .. (2 * v_degree) LOOP
+                v_pow[k + 1] := v_pow[k] * v_x;
+            END LOOP;
+            FOR k IN 0 .. (2 * v_degree) LOOP
+                v_sum[k + 1] := v_sum[k + 1] + v_pow[k + 1];
+            END LOOP;
+            FOR k IN 0 .. v_degree LOOP
+                v_rhs[k + 1] := v_rhs[k + 1] + v_pow[k + 1] * v_y;
+            END LOOP;
+        END LOOP;
+
+        -- Нормальные уравнения с частичным выбором ведущего элемента.
+        FOR r IN 0 .. (m - 1) LOOP
+            FOR c IN 0 .. (m - 1) LOOP
+                v_mat[r * (m + 1) + c + 1] := v_sum[r + c + 1];
+            END LOOP;
+            v_mat[r * (m + 1) + m + 1] := v_rhs[r + 1];
+        END LOOP;
+
+        FOR c IN 0 .. (m - 1) LOOP
+            piv := c;
+            FOR r IN (c + 1) .. (m - 1) LOOP
+                IF abs(v_mat[r * (m + 1) + c + 1]) > abs(v_mat[piv * (m + 1) + c + 1]) THEN
+                    piv := r;
+                END IF;
+            END LOOP;
+            IF abs(v_mat[piv * (m + 1) + c + 1]) < 1e-18 THEN
+                CONTINUE bars_loop;
+            END IF;
+            IF piv <> c THEN
+                FOR cc IN c .. m LOOP
+                    v_tmp := v_mat[c * (m + 1) + cc + 1];
+                    v_mat[c * (m + 1) + cc + 1] := v_mat[piv * (m + 1) + cc + 1];
+                    v_mat[piv * (m + 1) + cc + 1] := v_tmp;
+                END LOOP;
+            END IF;
+            FOR r IN (c + 1) .. (m - 1) LOOP
+                v_factor := v_mat[r * (m + 1) + c + 1] / v_mat[c * (m + 1) + c + 1];
+                FOR cc IN c .. m LOOP
+                    v_mat[r * (m + 1) + cc + 1] :=
+                        v_mat[r * (m + 1) + cc + 1] - v_factor * v_mat[c * (m + 1) + cc + 1];
+                END LOOP;
+            END LOOP;
+        END LOOP;
+
+        -- Обратная подстановка: cc = 1..m, k = m-cc идёт от m-1 до 0.
+        FOR cc IN 1 .. m LOOP
+            k := m - cc;
+            v_tmp := v_mat[k * (m + 1) + m + 1];
+            FOR ii IN (k + 1) .. (m - 1) LOOP
+                v_tmp := v_tmp - v_mat[k * (m + 1) + ii + 1] * v_coef[ii + 1];
+            END LOOP;
+            v_coef[k + 1] := v_tmp / v_mat[k * (m + 1) + k + 1];
+        END LOOP;
+
+        v_pow[1] := 1;
+        FOR k IN 1 .. v_degree LOOP
+            v_pow[k + 1] := v_pow[k] * v_x_end;
+        END LOOP;
+        v_mid := 0;
+        v_slope := 0;
+        FOR k IN 0 .. v_degree LOOP
+            v_mid := v_mid + v_coef[k + 1] * v_pow[k + 1];
+            IF k >= 1 THEN
+                IF k = 1 THEN
+                    v_slope := v_slope + v_coef[k + 1];
+                ELSE
+                    v_slope := v_slope + k * v_coef[k + 1] * v_pow[k];
+                END IF;
+            END IF;
+        END LOOP;
+        v_top := v_coef[m];
+        v_w := v_k * v_atrs[i];
+
+        dt := v_dts[i];
+        value := CASE v_ser
+            WHEN 'MIDDLE' THEN v_mid
+            WHEN 'UPPER' THEN v_mid + v_w
+            WHEN 'LOWER' THEN v_mid - v_w
+            WHEN 'SLOPE' THEN v_slope
+            WHEN 'C' THEN v_top
+        END;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+
+COMMENT ON FUNCTION calc_ind_poly_array(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, INTEGER, TIMESTAMP) IS
+'Полиномиальная регрессия степени 1/2/3 по close: MIDDLE/UPPER/LOWER/SLOPE/C; ширина width_k·ATR(atr_period)';
+
+CREATE OR REPLACE FUNCTION calc_ind_poly(
+    p_degree INTEGER,
+    p_period INTEGER,
+    p_atr_period INTEGER,
+    p_width_k NUMERIC,
+    p_series VARCHAR,
+    p_security_id INTEGER,
+    p_timeframe_id INTEGER,
+    p_dt TIMESTAMP,
+    p_indicator_id INTEGER DEFAULT NULL
+)
+RETURNS NUMERIC
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    RETURN (
+        SELECT a.value
+        FROM calc_ind_poly_array(
+            p_degree, p_period, p_atr_period, p_width_k, p_series,
+            p_security_id, p_timeframe_id, 1, p_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION calc_ind_poly(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, TIMESTAMP, INTEGER) IS
+'Скаляр POLY на баре — через calc_ind_poly_array';
+
 -- =====================================================================
 -- Параметры серии из @IND(...period=N...) в formula сигнала (до sync)
 -- тот же парсер сигналов, что у SMA (@SMA(period=20,series=VALUE) …)
@@ -5899,6 +6162,11 @@ BEGIN
             RETURN QUERY SELECT * FROM calc_ind_square_array(
                 COALESCE(p_period, 20), COALESCE(p_std_dev, 2.0), p_series,
                 p_security_id, p_timeframe_id, p_point_count, p_end_dt);
+        WHEN 'POLY' THEN
+            RETURN QUERY SELECT * FROM calc_ind_poly_array(
+                COALESCE(p_fast_period, 2), COALESCE(p_period, 20),
+                COALESCE(p_k_period, 20), COALESCE(p_std_dev, 2.75), p_series,
+                p_security_id, p_timeframe_id, p_point_count, p_end_dt);
         WHEN 'SOLDIERS' THEN
             RETURN QUERY SELECT * FROM calc_ind_soldiers_array(
                 COALESCE(p_period, 3), p_series, p_security_id, p_timeframe_id, p_point_count, p_end_dt);
@@ -5927,6 +6195,7 @@ BEGIN
         WHEN 'DONCHIAN' THEN 20 WHEN 'KELTNER' THEN 20
         WHEN 'ATR' THEN 14 WHEN 'STOCH' THEN 14 WHEN 'SMAT3' THEN 20
         WHEN 'CCI' THEN 20 WHEN 'ADX' THEN 14 WHEN 'LINREG' THEN 20 WHEN 'SQUARE' THEN 20
+        WHEN 'POLY' THEN 20
         WHEN 'ROC' THEN 10 WHEN 'SOLDIERS' THEN 3
         ELSE 14 END;
     BEGIN
@@ -5938,11 +6207,15 @@ BEGIN
         LIMIT 1;
     EXCEPTION WHEN OTHERS THEN NULL;
     END;
-    param_fast_period := 12;
+    param_fast_period := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2 ELSE 12 END;
     param_slow_period := 26;
     param_signal_period := 9;
-    param_std_dev := 2.0;
-    param_k_period := CASE upper(p_indicator_code) WHEN 'KELTNER' THEN 10 ELSE COALESCE(param_period, 14) END;
+    param_std_dev := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2.75 ELSE 2.0 END;
+    param_k_period := CASE upper(p_indicator_code)
+        WHEN 'KELTNER' THEN 10
+        WHEN 'POLY' THEN 20
+        ELSE COALESCE(param_period, 14)
+    END;
     param_d_period := 3;
     param_smooth := 3;
 END;
@@ -12281,6 +12554,63 @@ BEGIN
                 parse_signal_param_num(p_params, 'k')
             )::INTEGER,
             v_series,
+            p_security_id,
+            p_tf_id,
+            1,
+            p_bar_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1;
+        RETURN v_ind_val;
+    END IF;
+
+    -- POLY: степень/окно/ATR/ширина берутся из формулы сигнала, не из indicators.script.
+    IF v_code = 'POLY' THEN
+        SELECT a.value INTO v_ind_val
+        FROM calc_ind_poly_array(
+            COALESCE(parse_signal_param_num(p_params, 'degree'), 2)::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'lookback'),
+                parse_signal_param_num(p_params, 'period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'atr_period'),
+                parse_signal_param_num(p_params, 'k_period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'width_k'),
+                parse_signal_param_num(p_params, 'std_dev'),
+                parse_signal_param_num(p_params, 'multiplier'), 2.75
+            ),
+            v_series,
+            p_security_id,
+            p_tf_id,
+            1,
+            p_bar_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1;
+        RETURN v_ind_val;
+    END IF;
+
+    -- STOCH on-the-fly: массивная функция читает только окно баров.
+    -- Скалярная calc_ind_stoch сканирует всю историю цен на каждом баре
+    -- (~0.4 c на вызов) и делает M1-бэктест на 29 бумагах непрактичным.
+    -- Значения K/D совпадают с канонической скалярной функцией.
+    IF v_code = 'STOCH' AND upper(COALESCE(v_series, '')) IN ('K', 'D') THEN
+        SELECT a.value INTO v_ind_val
+        FROM calc_ind_stoch_array(
+            COALESCE(
+                parse_signal_param_num(p_params, 'k_period'),
+                parse_signal_param_num(p_params, 'atr_period'),
+                parse_signal_param_num(p_params, 'k'), 14
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'd_period'),
+                parse_signal_param_num(p_params, 'd'), 3
+            )::INTEGER,
+            COALESCE(parse_signal_param_num(p_params, 'smooth'), 3)::INTEGER,
+            upper(v_series),
             p_security_id,
             p_tf_id,
             1,

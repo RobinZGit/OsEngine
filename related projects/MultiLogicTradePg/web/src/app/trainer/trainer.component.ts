@@ -38,7 +38,7 @@ import {
   openBacktestReportWindow,
   renderBacktestReportHtml,
 } from '../logics/backtest-report';
-import { buildExportTfData, buildTrainerExportHtml, ExportSecurityData, TrainerExportData } from './trainer-export';
+import { buildExportTfData, buildTrainerExportHtml, ExportIndicatorInstance, ExportSecurityData, TrainerExportData } from './trainer-export';
 
 interface TrainerTrade {
   id: number;
@@ -59,7 +59,7 @@ type IndicatorCode =
   | 'SMA' | 'EMA' | 'WMA' | 'HMA'
   | 'BB' | 'DONCHIAN'
   | 'RSI' | 'MACD' | 'STOCH' | 'ATR' | 'CCI' | 'ADX' | 'ROC' | 'OBV' | 'MFI' | 'VWAP'
-  | 'KELTNER';
+  | 'KELTNER' | 'POLY';
 
 interface IndicatorDef {
   code: IndicatorCode;
@@ -68,6 +68,15 @@ interface IndicatorDef {
   onPrice: boolean;
   hasPeriod: boolean;
   desc: string;
+  /** POLY: степень полинома 1/2/3. */
+  hasDegree?: boolean;
+  degree?: number;
+  /** POLY: период ATR для ширины канала. */
+  hasAtrPeriod?: boolean;
+  atrPeriod?: number;
+  /** POLY: множитель ширины канала k·ATR. */
+  hasWidthK?: boolean;
+  widthK?: number;
 }
 
 const INDICATOR_DEFS: IndicatorDef[] = [
@@ -78,6 +87,7 @@ const INDICATOR_DEFS: IndicatorDef[] = [
   { code: 'BB', name: 'BB — Полосы Боллинджера', period: 20, onPrice: true, hasPeriod: true, desc: 'Полосы волатильности вокруг SMA. У верхней полосы — возможна перекупленность, у нижней — перепроданность; сужение полос означает низкую волатильность.' },
   { code: 'DONCHIAN', name: 'Donchian — Канал Дончиана', period: 20, onPrice: true, hasPeriod: true, desc: 'Канал максимумов и минимумов за период. Пробой верхней границы указывает на силу роста, нижней — на силу падения; внутри канала — диапазон.' },
   { code: 'KELTNER', name: 'Keltner - каналы Келтнера', period: 20, onPrice: true, hasPeriod: true, desc: 'Каналы волатильности: EMA + 2*ATR. Средняя линия - EMA, границы расширяются от ATR. Серия SLOPE показывает наклон средней линии в градусах (-90..90) и выводится отдельным подграфиком.' },
+  { code: 'POLY', name: 'POLY — Полиномиальная регрессия', period: 20, onPrice: true, hasPeriod: true, degree: 2, hasDegree: true, atrPeriod: 20, hasAtrPeriod: true, widthK: 2.75, hasWidthK: true, desc: 'МНК-полином степени 1/2/3 по close на последнем баре окна. Mid — значение полинома в конце окна, границы — Mid ± k·ATR, SLOPE — наклон в конце окна, C — коэффициент старшей степени.' },
   { code: 'VWAP', name: 'VWAP — Средневзвешенная по объёму', period: 1, onPrice: true, hasPeriod: false, desc: 'Средняя цена с учётом объёма. Выше VWAP — перевес покупателей, ниже — продавцов; часто используется как ориентир справедливой цены.' },
   { code: 'RSI', name: 'RSI — Индекс относительной силы', period: 14, onPrice: false, hasPeriod: true, desc: 'Импульс в диапазоне 0–100. Обычно выше 70 — перекупленность, ниже 30 — перепроданность; середина диапазона — нейтральная зона.' },
   { code: 'MACD', name: 'MACD — Схождение/расхождение средних', period: 12, onPrice: false, hasPeriod: true, desc: 'Разница быстрых и медленных EMA. Пересечение линии MACD с сигнальной или нулём показывает смену импульса; гистограмма отражает его силу.' },
@@ -95,6 +105,10 @@ interface LocalIndicator {
   type: IndicatorCode;
   period: number;
   color: string;
+  /** POLY: степень, период ATR и множитель ширины канала. */
+  degree?: number;
+  atrPeriod?: number;
+  widthK?: number;
 }
 
 type PositionSide = 'flat' | 'long' | 'short';
@@ -138,6 +152,9 @@ interface TrainerBlock {
   indicatorSeries: ChartIndicatorSeries[];
   addIndicatorType: IndicatorCode;
   addIndicatorPeriod: number;
+  addIndicatorDegree: number;
+  addIndicatorAtrPeriod: number;
+  addIndicatorWidthK: number;
   colorIdx: number;
   detailsOpen: boolean;
   reportLoading: boolean;
@@ -188,6 +205,9 @@ function createBlock(securityId: number | null, securityName: string): TrainerBl
     indicatorSeries: [],
     addIndicatorType: 'KELTNER',
     addIndicatorPeriod: 20,
+    addIndicatorDegree: 2,
+    addIndicatorAtrPeriod: 20,
+    addIndicatorWidthK: 2.75,
     colorIdx: 0,
     detailsOpen: false,
     reportLoading: false,
@@ -503,8 +523,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   addBlock(): void {
     if (this.addSecurityId == null) return;
-    const sec = this.securities.find((s) => s.id === this.addSecurityId);
-    const block = createBlock(this.addSecurityId, sec?.name || `Инструмент ${this.addSecurityId}`);
+    const block = createBlock(this.addSecurityId, this.securityDisplayName(this.addSecurityId));
     this.blocks = [...this.blocks, block];
     this.cdr.markForCheck();
     void this.startBlock(block);
@@ -1356,9 +1375,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
   indicatorLabel(code: IndicatorCode): string {
     return this.indicatorDefs.find((d) => d.code === code)?.name ?? code;
   }
-  indicatorShort(code: IndicatorCode, period?: number): string {
+  indicatorShort(code: IndicatorCode, period?: number, degree?: number, atrPeriod?: number, widthK?: number): string {
     const def = this.indicatorDefs.find((d) => d.code === code);
     if (!def) return String(code);
+    if (code === 'POLY') {
+      const dg = degree ?? def.degree ?? 2;
+      const n = period ?? def.period;
+      const ap = atrPeriod ?? def.atrPeriod ?? n;
+      const wk = widthK ?? def.widthK ?? 2.75;
+      return `POLY(${dg},${n},atr${ap},k${wk})`;
+    }
     return def.hasPeriod ? `${code}(${period ?? def.period})` : String(code);
   }
   indicatorHint(code: IndicatorCode): string {
@@ -1369,12 +1395,28 @@ export class TrainerComponent implements OnInit, OnDestroy {
   indicatorHasPeriod(code: IndicatorCode): boolean {
     return this.indicatorDefs.find((d) => d.code === code)?.hasPeriod ?? true;
   }
+  indicatorHasDegree(code: IndicatorCode): boolean {
+    return this.indicatorDefs.find((d) => d.code === code)?.hasDegree ?? false;
+  }
+  indicatorHasAtrPeriod(code: IndicatorCode): boolean {
+    return this.indicatorDefs.find((d) => d.code === code)?.hasAtrPeriod ?? false;
+  }
+  indicatorHasWidthK(code: IndicatorCode): boolean {
+    return this.indicatorDefs.find((d) => d.code === code)?.hasWidthK ?? false;
+  }
   addIndicator(b: TrainerBlock): void {
     const def = this.indicatorDefs.find((d) => d.code === b.addIndicatorType) ?? this.indicatorDefs[0];
     const period = def.hasPeriod ? Math.max(2, Math.min(500, Math.floor(Number(b.addIndicatorPeriod) || def.period))) : def.period;
     const color = this.palette[b.colorIdx % this.palette.length];
     b.colorIdx++;
-    b.indicators = [...b.indicators, { uid: `${b.addIndicatorType}-${Date.now()}-${Math.random()}`, type: b.addIndicatorType, period, color }];
+    const ind: LocalIndicator = { uid: `${b.addIndicatorType}-${Date.now()}-${Math.random()}`, type: b.addIndicatorType, period, color };
+    if (def.hasDegree) ind.degree = Math.max(1, Math.min(3, Math.round(Number(b.addIndicatorDegree) || def.degree || 2)));
+    if (def.hasAtrPeriod) ind.atrPeriod = Math.max(1, Math.min(500, Math.floor(Number(b.addIndicatorAtrPeriod) || def.atrPeriod || period)));
+    if (def.hasWidthK) {
+      const k = Number(b.addIndicatorWidthK);
+      ind.widthK = Number.isFinite(k) && k >= 0 ? k : (def.widthK ?? 2.75);
+    }
+    b.indicators = [...b.indicators, ind];
     this.rebuildIndicators(b);
     this.cdr.markForCheck();
   }
@@ -1392,6 +1434,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
   onIndicatorTypeChange(b: TrainerBlock): void {
     const def = this.indicatorDefs.find((d) => d.code === b.addIndicatorType) ?? this.indicatorDefs[0];
     b.addIndicatorPeriod = def.period;
+    b.addIndicatorDegree = def.degree ?? 2;
+    b.addIndicatorAtrPeriod = def.atrPeriod ?? def.period;
+    b.addIndicatorWidthK = def.widthK ?? 2.75;
   }
 
   rebuildIndicators(b: TrainerBlock): void {
@@ -1401,7 +1446,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       const def = this.indicatorDefs.find((d) => d.code === ind.type);
       const onPrice = def?.onPrice ?? true;
       const period = Math.max(2, Math.floor(Number(ind.period) || 20));
-      const label = def?.hasPeriod ? `${ind.type}(${period})` : ind.type;
+      const label = this.indicatorShort(ind.type, period, ind.degree, ind.atrPeriod, ind.widthK);
       const mk = (line_code: string, line_name: string, color: string, points: Pt[], on_price_scale = onPrice): ChartIndicatorSeries => ({
         uid: ind.uid, indicator_code: ind.type, line_code, line_name, color, on_price_scale, is_threshold: false, description: def?.desc || '', shortLabel: label, points,
       });
@@ -1431,6 +1476,15 @@ export class TrainerComponent implements OnInit, OnDestroy {
           out.push(mk('UPPER', `${label} Upper`, shiftColor(ind.color, 40), k.upper));
           out.push(mk('LOWER', `${label} Lower`, shiftColor(ind.color, -40), k.lower));
           out.push(mk('SLOPE', `${label} Slope`, '#7c3aed', k.slope, false));
+          break;
+        }
+        case 'POLY': {
+          const p = calcPoly(candles, ind.degree ?? 2, period, ind.atrPeriod ?? 20, ind.widthK ?? 2.75);
+          out.push(mk('MIDDLE', `${label} Mid`, ind.color, p.middle));
+          out.push(mk('UPPER', `${label} Upper`, shiftColor(ind.color, 40), p.upper));
+          out.push(mk('LOWER', `${label} Lower`, shiftColor(ind.color, -40), p.lower));
+          out.push(mk('SLOPE', `${label} Slope`, '#7c3aed', p.slope, false));
+          out.push(mk('C', `${label} C`, '#0f766e', p.c, false));
           break;
         }
         case 'RSI': out.push(mk('VALUE', label, ind.color, calcRsi(candles, period), false)); break;
@@ -1694,7 +1748,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       for (const b of blocks) {
         const security = this.securities.find(s => s.id === b.securityId);
         const tf = this.timeframes.find(t => t.id === this.timeframeId);
-        const securityName = security?.name || b.securityName || 'Инструмент';
+        const securityName = this.securityDisplayName(b.securityId);
         const securityPrefix = security?.prefix || null;
         const tfLabel = tf?.full_name || tf?.tf || 'M5';
         const candles = b.allCandles.length ? b.allCandles : b.visibleCandles;
@@ -1811,7 +1865,6 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   private saveSession(b: TrainerBlock): void {
     if (!b.sessionKey || !b.started) return;
-    const security = this.securities.find(s => s.id === b.securityId);
     const tf = this.timeframes.find(t => t.id === this.timeframeId);
     const startMs = b.playbackStartDt ? dtToMs(b.playbackStartDt) : NaN;
     const cur = this.currentDt(b);
@@ -1834,7 +1887,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
     const payload: TrainerSessionSavePayload = {
       session_key: b.sessionKey, security_id: b.securityId, timeframe_id: this.timeframeId,
-      security_name: security?.name || b.securityName, timeframe_tf: tf?.tf || 'M5',
+      security_name: this.securityDisplayName(b.securityId), timeframe_tf: tf?.tf || 'M5',
       started_at: b.playbackStartDt, ended_at: cur, trading_ms: tradingMs,
       commission_pct: Number(this.commissionPct) || 0, exec_delay_sec: Number(this.executionDelaySec) || 0,
       finished: b.finished, total_pnl: b.totalPnl, unrealized_pnl: this.unrealizedPnl(b) ?? 0,
@@ -1908,7 +1961,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       next: (rows) => {
         this.logicOptions = (rows || [])
           .map(r => {
-            const name = r.name || ('?????? #' + r.id);
+            const name = r.name || ('Логика #' + r.id);
             const label = `#${r.id} ${name}`;
             const hintParts: string[] = [];
             const desc = (r as any).description;
@@ -1919,9 +1972,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
               const pnl = current - initial;
               const pct = (pnl / initial) * 100;
               const sign = pct >= 0 ? '+' : '';
-              hintParts.push(`?????????: ${sign}${pct.toFixed(2)}% (${current.toFixed(2)} / ${initial.toFixed(2)})`);
+              hintParts.push(`Результат: ${sign}${pct.toFixed(2)}% (${current.toFixed(2)} / ${initial.toFixed(2)})`);
             } else if (Number.isFinite(current)) {
-              hintParts.push(`??????: ${current.toFixed(2)}`);
+              hintParts.push(`Баланс: ${current.toFixed(2)}`);
             }
             return { id: r.id, name, label, hint: hintParts.join('\n') };
           })
@@ -2032,6 +2085,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
         case 'BB': { const bb = calcBb(candles, period, pnum('std', pnum('mult', 2))); const s = series.toUpperCase(); return at(s==='UPPER'?bb.upper:s==='LOWER'?bb.lower:s==='MIDDLE'?bb.middle:bb.middle); }
         case 'DONCHIAN': { const d = calcDonchian(candles, period); const s = series.toUpperCase(); return at(s==='UPPER'?d.upper:s==='LOWER'?d.lower:d.middle); }
         case 'KELTNER': { const k = calcKeltner(candles, period, pnum('multiplier', pnum('mult', 2)), pnum('atr_period', period)); const s = series.toUpperCase(); return at(s==='UPPER'?k.upper:s==='LOWER'?k.lower:s==='SLOPE'?k.slope:k.middle); }
+        case 'POLY': {
+          const dg = Math.max(1, Math.min(3, Math.round(pnum('degree', pnum('fast_period', 2)))));
+          const per = Math.max(dg + 1, Math.floor(pnum('lookback', pnum('period', 20))));
+          const ap = Math.max(1, Math.floor(pnum('atr_period', pnum('k_period', per))));
+          const wkRaw = Number(params['width_k'] ?? params['std_dev']);
+          const wk = Number.isFinite(wkRaw) && wkRaw >= 0 ? wkRaw : 2.75;
+          const p = calcPoly(candles, dg, per, ap, wk);
+          const s = series.toUpperCase();
+          return at(s === 'UPPER' ? p.upper : s === 'LOWER' ? p.lower : s === 'SLOPE' ? p.slope : s === 'C' ? p.c : p.middle);
+        }
         case 'STOCH': { const st = calcStoch(candles, period, pnum('d', 3), pnum('smooth', pnum('k_smooth', 3))); const s = series.toUpperCase(); return at(s==='D'?st.d:st.k); }
         case 'MACD': { const m = calcMacd(candles, pnum('fast', 12), pnum('slow', 26), pnum('signal', 9)); const s = series.toUpperCase(); return at(s==='SIGNAL'?m.signal:s==='HIST'?m.hist:m.macd); }
         case 'ADX': { const a = calcAdx(candles, period); const s = series.toUpperCase(); return at(s==='PDI'?a.pdi:s==='MDI'?a.mdi:a.adx); }
@@ -2180,7 +2243,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     try {
       const security = this.securities.find(s => s.id === b.securityId);
       const tf = this.timeframes.find(t => t.id === this.timeframeId);
-      const securityName = security?.name || b.securityName || 'Инструмент';
+      const securityName = this.securityDisplayName(b.securityId);
       const securityPrefix = security?.prefix || null;
       const tfLabel = tf?.full_name || tf?.tf || 'TF';
       const candles = b.allCandles.length ? b.allCandles : b.visibleCandles;
@@ -2285,6 +2348,40 @@ export class TrainerComponent implements OnInit, OnDestroy {
   }
 
 
+  /** Приводит имя бумаги к читаемому виду: отбрасывает пустые значения и голые ID. */
+  private cleanSecurityName(name: unknown): string {
+    const s = String(name ?? '').trim();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return '';
+    if (/^Инструмент\s+\d+$/i.test(s)) return '';
+    return s;
+  }
+
+  /** Индекс id → название по всем доступным справочникам (все виды бумаг текущей биржи). */
+  private securityNameIndex(): Map<number, string> {
+    const map = new Map<number, string>();
+    const sources: Array<readonly SecurityRow[] | null | undefined> = [this.securities, this.exportAllSecurities];
+    for (const source of sources) {
+      for (const sec of source ?? []) {
+        if (sec?.id == null || map.has(sec.id)) continue;
+        const name = this.cleanSecurityName(sec.name) || this.cleanSecurityName((sec as any).prefix);
+        if (name) map.set(sec.id, name);
+      }
+    }
+    return map;
+  }
+
+  /** Название бумаги для UI/экспорта: справочник → имя блока → «#id» (никогда не голый ID). */
+  securityDisplayName(id: number | null | undefined): string {
+    if (id == null) return '';
+    const fromIndex = this.securityNameIndex().get(id);
+    if (fromIndex) return fromIndex;
+    const block = this.blocks.find((b) => b.securityId === id);
+    const fromBlock = this.cleanSecurityName(block?.securityName);
+    if (fromBlock) return fromBlock;
+    return `#${id}`;
+  }
+
   exportSecurityOptions(): Array<{ id: number; name: string }> {
     const seen = new Set<number>();
     const out: Array<{ id: number; name: string }> = [];
@@ -2292,13 +2389,13 @@ export class TrainerComponent implements OnInit, OnDestroy {
     for (const sec of source) {
       if (sec?.id == null || seen.has(sec.id)) continue;
       seen.add(sec.id);
-      out.push({ id: sec.id, name: sec.name });
+      out.push({ id: sec.id, name: this.securityDisplayName(sec.id) });
     }
     // include any block securities not in current source list
     for (const b of this.blocks) {
       if (b.securityId == null || seen.has(b.securityId)) continue;
       seen.add(b.securityId);
-      out.push({ id: b.securityId, name: b.securityName || String(b.securityId) });
+      out.push({ id: b.securityId, name: this.securityDisplayName(b.securityId) });
     }
     out.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     return out;
@@ -2346,6 +2443,12 @@ export class TrainerComponent implements OnInit, OnDestroy {
         }
         all.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ru'));
         this.exportAllSecurities = all;
+        const idx = this.securityNameIndex();
+        for (const b of this.blocks) {
+          if (b.securityId == null) continue;
+          const nm = idx.get(b.securityId);
+          if (nm) b.securityName = nm;
+        }
         this.exportSecuritiesLoading = false;
         if (this.exportPickerOpen) {
           const opts = this.exportSecurityOptions();
@@ -2472,9 +2575,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
       for (let si = 0; si < targetIds.length; si++) {
         this.throwIfExportCancelled();
         const secId = targetIds[si];
-        const sec = this.securities.find(s => s.id === secId) ?? null;
-        const block = this.blocks.find(b => b.securityId === secId) ?? null;
-        const secName = sec?.name ?? block?.securityName ?? String(secId);
+        const sec = this.securities.find(s => s.id === secId) ?? this.exportAllSecurities?.find(s => s.id === secId) ?? null;
+        const secName = this.securityDisplayName(secId);
         const exchangeName = (sec as any)?.exchange_name ?? this.exchanges.find(e => e.id === this.exchangeId)?.name ?? '';
         const byTf: ExportSecurityData['byTf'] = {};
         const includedTfs: ExportSecurityData['timeframes'] = [];
@@ -2603,17 +2705,37 @@ export class TrainerComponent implements OnInit, OnDestroy {
       this.cdr.markForCheck();
       await this.cancellableSleep(0);
 
-      const defaultIndicators: Array<{ uid: string; type: string; period: number; color: string }> = [];
+      const defaultIndicators: ExportIndicatorInstance[] = [];
       const seenInd = new Set<string>();
-      const pushInd = (type: string, period: number, color: string) => {
-        const k = `${type}:${period}`;
+      const pushInd = (type: string, period: number, color: string, extra?: { degree?: number; atrPeriod?: number; widthK?: number }) => {
+        const k = extra
+          ? `${type}:${period}:${extra.degree}:${extra.atrPeriod}:${extra.widthK}`
+          : `${type}:${period}`;
         if (seenInd.has(k)) return;
         seenInd.add(k);
-        defaultIndicators.push({ uid: `ind-${type}-${period}-${defaultIndicators.length}`, type, period, color });
+        const item: ExportIndicatorInstance = { uid: `ind-${type}-${period}-${defaultIndicators.length}`, type, period, color };
+        if (extra) {
+          item.degree = extra.degree;
+          item.atrPeriod = extra.atrPeriod;
+          item.widthK = extra.widthK;
+        }
+        defaultIndicators.push(item);
       };
       pushInd('KELTNER', 20, '#2563eb');
       for (const b of this.blocks) {
-        for (const ind of (b.indicators ?? [])) pushInd(ind.type, Math.max(2, Math.floor(Number(ind.period) || 20)), ind.color || '#2563eb');
+        for (const ind of (b.indicators ?? [])) {
+          const period = Math.max(2, Math.floor(Number(ind.period) || 20));
+          const color = ind.color || '#2563eb';
+          if (ind.type === 'POLY') {
+            pushInd(ind.type, period, color, {
+              degree: Math.max(1, Math.min(3, Math.round(Number(ind.degree) || 2))),
+              atrPeriod: Math.max(1, Math.floor(Number(ind.atrPeriod) || 20)),
+              widthK: ind.widthK != null && Number.isFinite(Number(ind.widthK)) ? Number(ind.widthK) : 2.75,
+            });
+          } else {
+            pushInd(ind.type, period, color);
+          }
+        }
       }
       const data: TrainerExportData = {
         version: 3,
@@ -2775,6 +2897,126 @@ export function calcDonchian(candles: PriceCandle[], period: number): { middle: 
     middle.push({ dt: candles[i].dt, value: (hi + lo) / 2 });
   }
   return { middle, upper, lower };
+}
+
+/**
+ * ATR(Wilder) ровно как в SQL `calc_ind_atr_array`/`calc_ind_poly_array`:
+ * первое значение на баре с индексом atrPeriod-1, сумма TR баров 1..atrPeriod-1 делится
+ * на atrPeriod, далее сглаживание 1/atrPeriod. Возвращает массив по индексам баров.
+ */
+function atrSeriesSql(candles: PriceCandle[], atrPeriod: number): (number | null)[] {
+  const n = candles.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+  const lp = Math.max(1, Math.floor(atrPeriod) || 1);
+  if (n < 2) return out;
+  let atr = 0;
+  for (let i = 1; i < n; i++) {
+    const tr = Math.max(
+      candles[i].high_price - candles[i].low_price,
+      Math.abs(candles[i].high_price - candles[i - 1].close_price),
+      Math.abs(candles[i].low_price - candles[i - 1].close_price),
+    );
+    if (lp === 1) {
+      atr = tr;
+    } else if (i < lp) {
+      atr += tr;
+      if (i === lp - 1) atr /= lp;
+    } else {
+      atr = (atr * (lp - 1) + tr) / lp;
+    }
+    if (i >= lp - 1) out[i] = atr;
+  }
+  return out;
+}
+
+/**
+ * POLY: МНК-полином степени 1..3 по close на последнем баре окна.
+ * x_j = j − (period−1)/2; Mid — значение полинома в x_end, канал ±widthK·ATR(atrPeriod),
+ * SLOPE — производная в x_end, C — коэффициент старшей степени.
+ */
+export function calcPoly(
+  candles: PriceCandle[], degree: number, period: number,
+  atrPeriod: number, widthK: number,
+): { middle: Pt[]; upper: Pt[]; lower: Pt[]; slope: Pt[]; c: Pt[] } {
+  const middle: Pt[] = [], upper: Pt[] = [], lower: Pt[] = [], slope: Pt[] = [], c: Pt[] = [];
+  const d = Math.max(1, Math.min(3, Math.round(Number(degree) || 2)));
+  const n = Math.max(d + 1, Math.floor(Number(period) || 20));
+  const ap = Math.max(1, Math.floor(Number(atrPeriod) || 20));
+  const k = Math.max(0, Number(widthK) || 0);
+  const m = d + 1;
+  const center = (n - 1) / 2;
+  const x = new Array<number>(n);
+  for (let j = 0; j < n; j++) x[j] = j - center;
+
+  // Матрица нормальных уравнений зависит только от x, поэтому обращаем её один раз.
+  const mat: number[][] = [];
+  for (let r = 0; r < m; r++) {
+    const row = new Array<number>(m).fill(0);
+    for (let cc = 0; cc < m; cc++) {
+      let s = 0;
+      for (let j = 0; j < n; j++) s += Math.pow(x[j], r + cc);
+      row[cc] = s;
+    }
+    mat.push(row);
+  }
+  const inv = invertMatrix(mat);
+  if (!inv) return { middle, upper, lower, slope, c };
+
+  const atr = atrSeriesSql(candles, ap);
+  const powEnd: number[] = [1];
+  for (let p = 1; p < m; p++) powEnd.push(powEnd[p - 1] * x[n - 1]);
+  const powEndDeriv: number[] = [];
+  for (let p = 1; p < m; p++) powEndDeriv.push(p * Math.pow(x[n - 1], p - 1));
+
+  const rhs = new Array<number>(m).fill(0);
+  const coef = new Array<number>(m).fill(0);
+  for (let i = n - 1; i < candles.length; i++) {
+    const a = atr[i];
+    if (a == null) continue;
+    const start = i - n + 1;
+    for (let p = 0; p < m; p++) {
+      let s = 0;
+      for (let j = 0; j < n; j++) s += Math.pow(x[j], p) * candles[start + j].close_price;
+      rhs[p] = s;
+    }
+    for (let p = 0; p < m; p++) {
+      let s = 0;
+      for (let q = 0; q < m; q++) s += inv[p][q] * rhs[q];
+      coef[p] = s;
+    }
+    let yHat = 0;
+    for (let p = 0; p < m; p++) yHat += coef[p] * powEnd[p];
+    let deriv = 0;
+    for (let p = 1; p < m; p++) deriv += coef[p] * powEndDeriv[p - 1];
+    const dt = candles[i].dt;
+    middle.push({ dt, value: yHat });
+    upper.push({ dt, value: yHat + k * a });
+    lower.push({ dt, value: yHat - k * a });
+    slope.push({ dt, value: deriv });
+    c.push({ dt, value: coef[d] });
+  }
+  return { middle, upper, lower, slope, c };
+}
+
+/** Обращение квадратной матрицы методом Гаусса — Жордана; null при вырожденности. */
+function invertMatrix(src: number[][]): number[][] | null {
+  const n = src.length;
+  const a = src.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    for (let row = col + 1; row < n; row++) if (Math.abs(a[row][col]) > Math.abs(a[piv][col])) piv = row;
+    if (Math.abs(a[piv][col]) < 1e-12) return null;
+    [a[col], a[piv]] = [a[piv], a[col]];
+    const pv = a[col][col];
+    for (let cc = 0; cc < 2 * n; cc++) a[col][cc] /= pv;
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const f = a[row][col];
+      if (f === 0) continue;
+      for (let cc = 0; cc < 2 * n; cc++) a[row][cc] -= f * a[col][cc];
+    }
+  }
+  return a.map((row) => row.slice(n));
 }
 
 export function calcKeltner(candles: PriceCandle[], period: number, mult = 2, atrPeriod = period): { middle: Pt[]; upper: Pt[]; lower: Pt[]; slope: Pt[] } {

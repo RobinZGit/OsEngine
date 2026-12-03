@@ -927,6 +927,7 @@ INSERT INTO indicators (code, name, description, category) VALUES
     ('SMAT3', 'SMA Triple', 'Тройное SMA (тройная свёртка)', 'trend'),
     ('LINREG', 'Linear Regression Channel', 'Канал линейной регрессии (mid ± Dev·σ остатков)', 'trend'),
     ('SQUARE', 'Quadratic Regression Channel', 'Квадратичный канал (b+a·x+c·x²; mid ± Dev·σ остатков)', 'trend'),
+    ('POLY', 'Polynomial Regression Channel', 'Полиномиальный МНК-канал (степень 1/2/3; mid ± width_k·ATR)', 'trend'),
     ('SOLDIERS', 'N Soldiers', 'Солдаты: N последовательных бычьих/медвежьих свечей; +1/−1/0', 'trend')
 ON CONFLICT (code) DO NOTHING;
 
@@ -976,6 +977,10 @@ INSERT INTO indicator_param_bounds (indicator_code, param_key, strict_value, loo
     ('LINREG', 'std_dev', 3, 1, FALSE),
     ('SQUARE', 'period', 100, 10, TRUE),
     ('SQUARE', 'std_dev', 3, 1, FALSE),
+    ('POLY', 'degree', 3, 1, TRUE),
+    ('POLY', 'lookback', 100, 10, TRUE),
+    ('POLY', 'atr_period', 50, 5, TRUE),
+    ('POLY', 'width_k', 4, 1, FALSE),
     ('DONCHIAN', 'period', 100, 10, TRUE),
     ('KELTNER', 'period', 100, 10, TRUE),
     ('KELTNER', 'multiplier', 4, 1, FALSE),
@@ -999,6 +1004,7 @@ FROM (VALUES
     ('BB','period',20), ('BB','std_dev',2),
     ('LINREG','period',20), ('LINREG','std_dev',2),
     ('SQUARE','period',20), ('SQUARE','std_dev',2),
+    ('POLY','degree',2), ('POLY','lookback',20), ('POLY','atr_period',20), ('POLY','width_k',2.75),
     ('DONCHIAN','period',20), ('SOLDIERS','period',3), ('KELTNER','period',20),
     ('PSAR','step',0.02), ('PSAR','max',0.2)
 ) AS v(code, key, def)
@@ -1036,6 +1042,15 @@ UPDATE indicators SET script = 'SELECT calc_ind_cci(:period, :series, :security_
 UPDATE indicators SET script = 'SELECT calc_ind_adx(:period, :series, :security_id, :timeframe_id, :dt, :indicator_id)' WHERE code = 'ADX';
 UPDATE indicators SET script = 'SELECT calc_ind_linreg(:period, :std_dev, :series, :security_id, :timeframe_id, :dt, :indicator_id)' WHERE code = 'LINREG';
 UPDATE indicators SET script = 'SELECT calc_ind_square(:period, :std_dev, :series, :security_id, :timeframe_id, :dt, :indicator_id)' WHERE code = 'SQUARE';
+-- POLY: degree → :fast_period, lookback → :period, atr_period → :k_period, width_k → :std_dev.
+-- В логиках параметры берутся из формулы сигнала (logic_opt_calc_ind_at), этот шаблон — для precompute/UI.
+UPDATE indicators SET
+    script = 'SELECT calc_ind_poly(:fast_period, :period, :k_period, :std_dev, :series, :security_id, :timeframe_id, :dt, :indicator_id)',
+    calc_kind = 'sql_script',
+    sig_trend_def = 'pp > UPPER',
+    sig_ct_def = 'pp < LOWER',
+    sig_profile = 'channel'
+WHERE code = 'POLY';
 UPDATE indicators SET script = 'SELECT calc_ind_soldiers(:period, :series, :security_id, :timeframe_id, :dt, :indicator_id)' WHERE code = 'SOLDIERS';
 
 -- Профиль шаблонов сигнала: какие двоичные смыслы «по течению / против» типичны для индикатора
@@ -1055,7 +1070,7 @@ UPDATE indicators SET formula = 'ema', is_custom = FALSE WHERE code = 'EMA';
 UPDATE indicators SET formula = 'pp * (1; -2; 1)', is_custom = TRUE WHERE code = 'PACC';
 UPDATE indicators SET formula = 'sma(period=20, series=VALUE) * sma(period=20, series=VALUE) * sma(period=20, series=VALUE)', is_custom = TRUE WHERE code = 'SMAT3';
 -- Как у STOCH/ATR/MACD: пустая formula → calc_indicator_series_array / calc_ind_*_array (не poly)
-UPDATE indicators SET formula = NULL, is_custom = FALSE WHERE code IN ('CCI', 'ADX', 'LINREG', 'SQUARE', 'ATR', 'STOCH', 'MACD', 'BB', 'RSI');
+UPDATE indicators SET formula = NULL, is_custom = FALSE WHERE code IN ('CCI', 'ADX', 'LINREG', 'SQUARE', 'POLY', 'ATR', 'STOCH', 'MACD', 'BB', 'RSI');
 
 -- Профили + шаблоны follow(trend) / fade(counter)
 -- trend_line: цена относительно линии
@@ -1087,7 +1102,7 @@ UPDATE indicators SET
     sig_profile = 'channel',
     sig_trend_def = 'pp > UPPER',
     sig_ct_def = 'pp < LOWER'
-WHERE code IN ('BB', 'KELTNER', 'DONCHIAN');
+WHERE code IN ('BB', 'KELTNER', 'DONCHIAN', 'POLY');
 
 -- zero_line: выше/ниже нуля
 UPDATE indicators SET
@@ -1306,6 +1321,11 @@ JOIN (VALUES
     ('SQUARE', 'LOWER', 'Нижняя граница', 'float', FALSE, NULL, 'mid − Dev·σ', 3),
     ('SQUARE', 'SLOPE', 'Наклон Square', 'float', FALSE, NULL, 'Мгновенный наклон a+2·c·x на конце окна', 4),
     ('SQUARE', 'C', 'Коэффициент C', 'float', FALSE, NULL, 'Квадратичный коэффициент c в b+a·x+c·x²', 5),
+    ('POLY', 'MIDDLE', 'Линия POLY', 'float', FALSE, NULL, 'МНК-полином на последнем баре окна', 1),
+    ('POLY', 'UPPER', 'Верхняя граница POLY', 'float', FALSE, NULL, 'mid + width_k·ATR', 2),
+    ('POLY', 'LOWER', 'Нижняя граница POLY', 'float', FALSE, NULL, 'mid − width_k·ATR', 3),
+    ('POLY', 'SLOPE', 'Наклон POLY', 'float', FALSE, NULL, 'Мгновенный наклон полинома в конце окна', 4),
+    ('POLY', 'C', 'Старший коэффициент POLY', 'float', FALSE, NULL, 'Коэффициент при x^degree', 5),
     ('PACC', 'VALUE', 'Ускорение цены', 'float', FALSE, NULL, 'pp * (1;-2;1)', 1),
     ('SOLDIERS', 'VALUE', 'Сигнал солдат', 'float', FALSE, NULL, '+1 бычьи N солдат, −1 медвежьи, 0 нет паттерна', 1),
     ('SMAT3', 'VALUE', 'SMA³ свёртка', 'float', FALSE, NULL, 'sma(period=20,series=VALUE)*3', 1),

@@ -74,7 +74,7 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
    * Терминал: после первой загрузки и после полной перезагрузки графика
    * показывать последнюю свечу (двигаться к концу истории), а не от самого начала.
    */
-  /** ???????? ??????? ????? ????? ? ???????. */
+  /** Показывать время свечи в тулбаре графика. */
   @Input() showToolbarCandleTime = false;
   toolbarHoverLabel = '';
   @Input() followLast = false;

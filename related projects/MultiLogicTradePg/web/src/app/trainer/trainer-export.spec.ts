@@ -80,6 +80,30 @@ describe('trainer-export', () => {
     }
   });
 
+  it('embeds POLY indicator with its parameters and keeps Russian UI labels', () => {
+    const candles = mkCandles(60, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-11-25T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [{ uid: 'p', type: 'POLY', period: 20, color: '#2563eb', degree: 2, atrPeriod: 20, widthK: 2.75 }],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'Сбербанк', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: 'M1', sec: 60 }],
+        byTf: { '10': buildExportTfData(10, 'M1', 60, candles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain("code:'POLY'");
+    expect(html).toContain('Свечи:');
+    expect(html).toContain('Комиссия:');
+    expect(html).not.toContain('?????');
+    const m = html.match(/const DATA = (\{.*\});\n/);
+    expect(m).toBeTruthy();
+    const embedded = JSON.parse(m![1]) as TrainerExportData;
+    expect(embedded.defaultIndicators[0]).toEqual(data.defaultIndicators[0]);
+  });
+
   it('embedded runtime initializes second security with visible candles', () => {
     const mk = (id: number, name: string) => ({
       id, name, exchangeName: 'MOEX', defaultTfId: 10,

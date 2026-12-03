@@ -366,7 +366,7 @@
               @for (ind of b.indicators; track trackByInd($index, ind)) {
                 <span class="ind-chip" [style.borderColor]="ind.color" [attr.data-hint]="indicatorHint(ind.type)">
                   <span class="ind-dot" [style.background]="ind.color"></span>
-                  <span class="ind-chip-abbr">{{ indicatorShort(ind.type, ind.period) }}</span>
+                  <span class="ind-chip-abbr">{{ indicatorShort(ind.type, ind.period, ind.degree, ind.atrPeriod, ind.widthK) }}</span>
                   <button type="button" class="ind-remove" (click)="removeIndicator(b, ind.uid); $event.stopPropagation()" title="Убрать индикатор">×</button>
                 </span>
               }
@@ -381,6 +381,15 @@
                   </select>
                   @if (indicatorHasPeriod(b.addIndicatorType)) {
                     <input class="ind-period" type="number" min="2" max="500" [(ngModel)]="b.addIndicatorPeriod" />
+                  }
+                  @if (indicatorHasDegree(b.addIndicatorType)) {
+                    <input class="ind-period" type="number" min="1" max="3" [(ngModel)]="b.addIndicatorDegree" title="Степень полинома" />
+                  }
+                  @if (indicatorHasAtrPeriod(b.addIndicatorType)) {
+                    <input class="ind-period" type="number" min="1" max="500" [(ngModel)]="b.addIndicatorAtrPeriod" title="Период ATR" />
+                  }
+                  @if (indicatorHasWidthK(b.addIndicatorType)) {
+                    <input class="ind-period" type="number" min="0" step="0.05" [(ngModel)]="b.addIndicatorWidthK" title="Ширина канала, k·ATR" />
                   }
                   <button type="button" class="btn-ind-add" (click)="addIndicator(b)">Добавить</button>
                 </div>

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { TrainerComponent } from './trainer.component';
+import { calcPoly, TrainerComponent } from './trainer.component';
+import { PriceCandle } from '../models/market.model';
 import { SecuritiesService } from '../services/securities.service';
 import { ReferencesService } from '../services/references.service';
 import { TrainerService } from '../services/trainer.service';
@@ -54,5 +55,33 @@ describe('TrainerComponent', () => {
     component.onTimeframeChange(5);
 
     expect(startSpy).not.toHaveBeenCalled();
+  });
+
+  it('calcPoly reproduces a quadratic close series and its channel', () => {
+    const candles: PriceCandle[] = Array.from({ length: 60 }, (_, i) => {
+      const close = 100 + 2 * i + 0.5 * i * i;
+      return {
+        dt: `2026-01-01 00:${String(i).padStart(2, '0')}:00`,
+        open_price: close, high_price: close + 3, low_price: close - 3, close_price: close, volume: 100,
+      };
+    });
+    const p = calcPoly(candles, 2, 20, 20, 2.75);
+    const last = candles[candles.length - 1].dt;
+    const mid = p.middle.find(x => x.dt === last)!;
+    const c = p.c.find(x => x.dt === last)!;
+    const slope = p.slope.find(x => x.dt === last)!;
+    const upper = p.upper.find(x => x.dt === last)!;
+    const lower = p.lower.find(x => x.dt === last)!;
+    expect(mid.value).toBeCloseTo(candles[candles.length - 1].close_price, 6);
+    expect(c.value).toBeCloseTo(0.5, 6);
+    expect(slope.value).toBeCloseTo(61, 6);
+    expect(upper.value).toBeGreaterThan(mid.value);
+    expect(lower.value).toBeLessThan(mid.value);
+  });
+
+  it('never falls back to a bare security id as its name', () => {
+    component.blocks = [{ id: 'b1', securityId: 42, securityName: 'SBER' } as any];
+    expect(component.securityDisplayName(42)).toBe('SBER');
+    expect(component.securityDisplayName(777)).toBe('#777');
   });
 });

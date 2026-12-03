@@ -5,6 +5,10 @@ export interface ExportIndicatorInstance {
   type: string;
   period: number;
   color: string;
+  /** POLY: степень полинома, период ATR и множитель ширины канала. */
+  degree?: number;
+  atrPeriod?: number;
+  widthK?: number;
 }
 
 export interface ExportTfData {
@@ -167,13 +171,16 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
     </div>
     <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
-        <div class="meta chart-meta-bar" id="chartMetaBar"><span>?????: <b id="cCount">0/0</b></span><span class="chart-time-center"><span id="candleTimeBadge" class="candle-time-badge"></span></span><span>????????: ${data.defaults.commissionPct}%</span><span>????????: ${data.defaults.executionDelaySec}?</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">??????: ? ???????, ? ???????, ? ????????, ??????? ? ?????? ??????</span></div>
+        <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span class="chart-time-center"><span id="candleTimeBadge" class="candle-time-badge"></span></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span></div>
     <div class="ind-bar">
       <span style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap">Индикаторы</span>
       <div class="ind-chips" id="indChips"></div>
       <span style="flex:1"></span>
       <select id="indType"></select>
       <input id="indPeriod" type="number" min="2" max="500" value="20" />
+      <input id="indDegree" type="number" min="1" max="3" value="2" style="display:none" title="Степень полинома" />
+      <input id="indAtrPeriod" type="number" min="1" max="500" value="20" style="display:none" title="Период ATR" />
+      <input id="indK" type="number" min="0" step="0.05" value="2.75" style="display:none" title="Ширина канала, k·ATR" />
       <button class="btn" onclick="addIndicator()">Добавить</button>
     </div>
   </div>
@@ -200,7 +207,7 @@ const state={
   position:'flat', entryPrice:null, entryIdx:null, entryWallMs:null, entryDt:null, qty:1, entryCommission:0,
   trades:[], totalPnlMoney:0, lastPnlMoney:null, lastPnlPct:null, pending:null,
   markers:[],
-  indicators: (DATA.defaultIndicators||[]).map(x=>({uid:x.uid,type:x.type,period:+x.period||20,color:x.color||'#2563eb'})),
+  indicators: (DATA.defaultIndicators||[]).map(x=>({uid:x.uid,type:x.type,period:+x.period||20,color:x.color||'#2563eb',degree:+x.degree||2,atrPeriod:+x.atrPeriod||20,widthK:x.widthK==null?2.75:+x.widthK})),
   indicatorSeries: [],
   reversed: false,
   signalCloseFlash: null,
@@ -291,6 +298,7 @@ const IND_DEFS=[
   {code:'BB',name:'BB - Полосы Боллинджера',period:20,onPrice:true,hasPeriod:true,desc:'Полосы волатильности вокруг SMA. У верхней полосы — возможна перекупленность, у нижней — перепроданность; сужение полос означает низкую волатильность.'},
   {code:'DONCHIAN',name:'Donchian - Канал Дончиана',period:20,onPrice:true,hasPeriod:true,desc:'Канал максимумов и минимумов за период. Пробой верхней границы указывает на силу роста, нижней — на силу падения; внутри канала — диапазон.'},
   {code:'KELTNER',name:'Keltner - каналы Келтнера',period:20,onPrice:true,hasPeriod:true,desc:'Каналы волатильности: EMA + 2*ATR. Средняя линия - EMA, границы расширяются от ATR. Серия SLOPE показывает наклон средней линии в градусах (-90..90) и выводится отдельным подграфиком.'},
+  {code:'POLY',name:'POLY - Полиномиальная регрессия',period:20,onPrice:true,hasPeriod:true,hasDegree:true,degree:2,hasAtrPeriod:true,atrPeriod:20,hasWidthK:true,widthK:2.75,desc:'МНК-полином степени 1/2/3 по close на последнем баре окна. Mid — значение полинома в конце окна, границы — Mid ± k·ATR, SLOPE — производная в конце окна, C — коэффициент старшей степени.'},
   {code:'VWAP',name:'VWAP - Средняя по объёму',period:1,onPrice:true,hasPeriod:false,desc:'Средняя цена с учётом объёма. Выше VWAP — перевес покупателей, ниже — продавцов; часто используется как ориентир справедливой цены.'},
   {code:'RSI',name:'RSI - Индекс относительной силы',period:14,onPrice:false,hasPeriod:true,desc:'Импульс в диапазоне 0–100. Обычно выше 70 — перекупленность, ниже 30 — перепроданность; середина диапазона — нейтральная зона.'},
   {code:'MACD',name:'MACD - Схождение/расхождение',period:12,onPrice:false,hasPeriod:true,desc:'Разница быстрых и медленных EMA. Пересечение линии MACD с сигнальной или нулём показывает смену импульса; гистограмма отражает его силу.'},
@@ -314,6 +322,10 @@ function vwapArr(){ const c=candles(); const out=new Array(c.length).fill(null);
 function bbArr(closes,period,mult){ const mid=smaArr(closes,period); const upper=new Array(closes.length).fill(null); const lower=new Array(closes.length).fill(null); for(let i=period-1;i<closes.length;i++){ let sumSq=0; const mean=mid[i]; if(mean==null) continue; for(let j=i-period+1;j<=i;j++){ const d=closes[j]-mean; sumSq+=d*d; } const std=Math.sqrt(sumSq/period); upper[i]=mean+mult*std; lower[i]=mean-mult*std; } return {middle:mid,upper,lower}; }
 function donchArr(period){ const c=candles(); const upper=new Array(c.length).fill(null), lower=new Array(c.length).fill(null), middle=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let hi=-Infinity,lo=Infinity; for(let j=i-period+1;j<=i;j++){ hi=Math.max(hi,+c[j][2]); lo=Math.min(lo,+c[j][3]); } upper[i]=hi; lower[i]=lo; middle[i]=(hi+lo)/2; } return {middle,upper,lower}; }
 function keltnerArr(period,mult,atrPeriod){ const closes=candleCloses(); const mid=emaArr(closes,period); const atr=atrArr(atrPeriod||period); const m=mult==null?2:mult; const upper=new Array(closes.length).fill(null), lower=new Array(closes.length).fill(null), slope=new Array(closes.length).fill(null); for(let i=0;i<closes.length;i++){ if(mid[i]==null||atr[i]==null) continue; upper[i]=mid[i]+m*atr[i]; lower[i]=mid[i]-m*atr[i]; const j=i-period; if(j>=0 && mid[j]!=null && atr[i]!==0){ slope[i]=Math.atan2(mid[i]-mid[j], period*atr[i])*180/Math.PI; } } return {middle:mid,upper,lower,slope}; }
+function polyInv(src){ const n=src.length; const a=src.map((row,i)=>row.concat(Array.from({length:n},(_,j)=>i===j?1:0))); for(let col=0;col<n;col++){ let piv=col; for(let row=col+1;row<n;row++) if(Math.abs(a[row][col])>Math.abs(a[piv][col])) piv=row; if(Math.abs(a[piv][col])<1e-12) return null; const t=a[col]; a[col]=a[piv]; a[piv]=t; const pv=a[col][col]; for(let cc=0;cc<2*n;cc++) a[col][cc]/=pv; for(let row=0;row<n;row++){ if(row===col) continue; const f=a[row][col]; if(f===0) continue; for(let cc=0;cc<2*n;cc++) a[row][cc]-=f*a[col][cc]; } } return a.map(row=>row.slice(n)); }
+function polyAtr(period){ const c=candles(); const out=new Array(c.length).fill(null); const lp=Math.max(1,Math.floor(period)||1); if(c.length<2) return out; let atr=0; for(let i=1;i<c.length;i++){ const tr=Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-+c[i-1][4]), Math.abs(+c[i][3]-+c[i-1][4])); if(lp===1){ atr=tr; } else if(i<lp){ atr+=tr; if(i===lp-1) atr/=lp; } else { atr=(atr*(lp-1)+tr)/lp; } if(i>=lp-1) out[i]=atr; } return out; }
+function polyArr(degree,period,atrPeriod,widthK){ const closes=candleCloses(); const d=Math.max(1,Math.min(3,Math.round(+degree||2))); const n=Math.max(d+1,Math.floor(+period||20)); const ap=Math.max(1,Math.floor(+atrPeriod||20)); const k=Math.max(0,widthK==null?2.75:+widthK); const m=d+1; const center=(n-1)/2; const xs=new Array(n); for(let j=0;j<n;j++) xs[j]=j-center; const mat=[]; for(let r=0;r<m;r++){ const row=new Array(m).fill(0); for(let cc=0;cc<m;cc++){ let s=0; for(let j=0;j<n;j++) s+=Math.pow(xs[j],r+cc); row[cc]=s; } mat.push(row); } const inv=polyInv(mat); const middle=new Array(closes.length).fill(null), upper=new Array(closes.length).fill(null), lower=new Array(closes.length).fill(null), slope=new Array(closes.length).fill(null), c=new Array(closes.length).fill(null); if(!inv) return {middle,upper,lower,slope,c}; const atr=polyAtr(ap); const powEnd=[]; powEnd[0]=1; for(let p=1;p<m;p++) powEnd[p]=powEnd[p-1]*xs[n-1]; const powDer=[]; for(let p=1;p<m;p++) powDer[p]=p*Math.pow(xs[n-1],p-1); const rhs=new Array(m).fill(0), coef=new Array(m).fill(0); for(let i=n-1;i<closes.length;i++){ if(atr[i]==null) continue; const start=i-n+1; for(let p=0;p<m;p++){ let s=0; for(let j=0;j<n;j++) s+=Math.pow(xs[j],p)*closes[start+j]; rhs[p]=s; } for(let p=0;p<m;p++){ let s=0; for(let q=0;q<m;q++) s+=inv[p][q]*rhs[q]; coef[p]=s; } let yHat=0; for(let p=0;p<m;p++) yHat+=coef[p]*powEnd[p]; let deriv=0; for(let p=1;p<m;p++) deriv+=coef[p]*powDer[p-1]; middle[i]=yHat; upper[i]=yHat+k*atr[i]; lower[i]=yHat-k*atr[i]; slope[i]=deriv; c[i]=coef[d]; } return {middle,upper,lower,slope,c}; }
+function polyLabel(ind){ return 'POLY('+(+ind.degree||2)+','+(+ind.period||20)+',atr'+(+ind.atrPeriod||20)+',k'+(ind.widthK==null?2.75:+ind.widthK)+')'; }
 function rsiArr(closes,period){ const out=new Array(closes.length).fill(null); if(closes.length<period+1) return out; let gain=0,loss=0; for(let i=1;i<=period;i++){ const diff=closes[i]-closes[i-1]; if(diff>=0) gain+=diff; else loss-=diff; } gain/=period; loss/=period; const rsi=(g,l)=>l===0?100:100-100/(1+g/l); out[period]=rsi(gain,loss); for(let i=period+1;i<closes.length;i++){ const diff=closes[i]-closes[i-1]; const g=diff>0?diff:0; const l=diff<0?-diff:0; gain=(gain*(period-1)+g)/period; loss=(loss*(period-1)+l)/period; out[i]=rsi(gain,loss); } return out; }
 function emaFromArr(values,period){ const out=new Array(values.length).fill(null); const idx=[]; for(let i=0;i<values.length;i++) if(values[i]!=null) idx.push(i); if(idx.length<period) return out; const k=2/(period+1); let ema=0; for(let i=0;i<period;i++) ema+=values[idx[i]]; ema/=period; out[idx[period-1]]=ema; for(let i=period;i<idx.length;i++){ ema=values[idx[i]]*k+ema*(1-k); out[idx[i]]=ema; } return out; }
 function smaFromArr(values,period){ const out=new Array(values.length).fill(null); const idx=[]; for(let i=0;i<values.length;i++) if(values[i]!=null) idx.push(i); let sum=0; for(let i=0;i<idx.length;i++){ sum+=values[idx[i]]; if(i>=period) sum-=values[idx[i-period]]; if(i>=period-1) out[idx[i]]=sum/period; } return out; }
@@ -333,7 +345,7 @@ function rebuildIndicators(){
     const def=IND_DEFS.find(d=>d.code===ind.type)||IND_DEFS[0];
     const onPrice=!!def.onPrice;
     const period=Math.max(2, Math.floor(+ind.period||def.period||20));
-    const label=def.hasPeriod? (ind.type+'('+period+')') : ind.type;
+    const label=ind.type==='POLY' ? polyLabel(ind) : (def.hasPeriod? (ind.type+'('+period+')') : ind.type);
     const mk=(lineCode,lineName,color,values,on_price_scale)=>({uid:ind.uid,lineCode,lineName,color,values,onPrice:on_price_scale!==undefined?on_price_scale:onPrice,description:def.desc||'',indLabel:label});
     switch(ind.type){
       case 'SMA': out.push(mk('VALUE',label,ind.color,smaArr(closes,period))); break;
@@ -344,6 +356,7 @@ function rebuildIndicators(){
       case 'BB': { const b=bbArr(closes,period,2); out.push(mk('MIDDLE',label+' Mid',ind.color,b.middle)); out.push(mk('UPPER',label+' Upper',shiftColor(ind.color,40),b.upper)); out.push(mk('LOWER',label+' Lower',shiftColor(ind.color,-40),b.lower)); break; }
       case 'DONCHIAN': { const d=donchArr(period); out.push(mk('MIDDLE',label+' Mid',ind.color,d.middle)); out.push(mk('UPPER',label+' Upper',shiftColor(ind.color,40),d.upper)); out.push(mk('LOWER',label+' Lower',shiftColor(ind.color,-40),d.lower)); break; }
       case 'KELTNER': { const k=keltnerArr(period,2,period); out.push(mk('MIDDLE',label+' Mid',ind.color,k.middle)); out.push(mk('UPPER',label+' Upper',shiftColor(ind.color,40),k.upper)); out.push(mk('LOWER',label+' Lower',shiftColor(ind.color,-40),k.lower)); out.push(mk('SLOPE',label+' Slope','#7c3aed',k.slope,false)); break; }
+      case 'POLY': { const p=polyArr(ind.degree,period,ind.atrPeriod,ind.widthK); out.push(mk('MIDDLE',label+' Mid',ind.color,p.middle)); out.push(mk('UPPER',label+' Upper',shiftColor(ind.color,40),p.upper)); out.push(mk('LOWER',label+' Lower',shiftColor(ind.color,-40),p.lower)); out.push(mk('SLOPE',label+' Slope','#7c3aed',p.slope,false)); out.push(mk('C',label+' C','#0f766e',p.c,false)); break; }
       case 'RSI': out.push(mk('VALUE',label,ind.color,rsiArr(closes,period),false)); break;
       case 'MACD': { const m=macdArr(closes,period,26,9); out.push(mk('MACD',label+' MACD',ind.color,m.macd,false)); out.push(mk('SIGNAL',label+' Signal',shiftColor(ind.color,60),m.signal,false)); out.push(mk('HIST',label+' Hist',shiftColor(ind.color,-60),m.hist,false)); break; }
       case 'STOCH': { const st=stochArr(period,3,3); out.push(mk('K',label+' %K',ind.color,st.k,false)); out.push(mk('D',label+' %D',shiftColor(ind.color,60),st.d,false)); break; }
@@ -367,7 +380,7 @@ function renderIndicatorChips(){
   }
   for(const ind of state.indicators){
     const def=IND_DEFS.find(d=>d.code===ind.type);
-    const label=def&&def.hasPeriod? (ind.type+'('+ind.period+')') : ind.type;
+    const label=ind.type==='POLY' ? polyLabel(ind) : (def&&def.hasPeriod? (ind.type+'('+ind.period+')') : ind.type);
     const hint=def ? (def.name+'\\n'+(def.desc||'')) : ind.type;
     const chip=document.createElement('span'); chip.className='ind-chip'; chip.dataset.hint=hint; chip.style.borderColor=ind.color;
     chip.innerHTML='<span class="dot" style="background:'+ind.color+'"></span><span class="abbr">'+label+'</span>';
@@ -381,7 +394,11 @@ function addIndicator(){
   const def=IND_DEFS.find(d=>d.code===type)||IND_DEFS[0];
   const period=def.hasPeriod ? Math.max(2, Math.min(500, Math.floor(+document.getElementById('indPeriod').value||def.period))) : def.period;
   const color=IND_PALETTE[indColorIdx % IND_PALETTE.length]; indColorIdx++;
-  state.indicators.push({uid:'ind-'+type+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7), type, period, color});
+  const ind={uid:'ind-'+type+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7), type, period, color};
+  if(def.hasDegree) ind.degree=Math.max(1,Math.min(3,Math.round(+document.getElementById('indDegree').value||def.degree||2)));
+  if(def.hasAtrPeriod) ind.atrPeriod=Math.max(1,Math.min(500,Math.floor(+document.getElementById('indAtrPeriod').value||def.atrPeriod||period)));
+  if(def.hasWidthK){ const k=+document.getElementById('indK').value; ind.widthK=Number.isFinite(k)&&k>=0?k:(def.widthK==null?2.75:def.widthK); }
+  state.indicators.push(ind);
   rebuildIndicators(); render();
 }
 
@@ -399,7 +416,7 @@ function init(){
   SPEEDS.forEach(([v,l])=>{ [speedSel].forEach(sel=>{ const o=document.createElement('option'); o.value=String(v); o.textContent=l; sel.appendChild(o); }); });
   const indType=document.getElementById('indType');
   IND_DEFS.forEach(d=>{ const o=document.createElement('option'); o.value=d.code; o.textContent=d.name; indType.appendChild(o); });
-  indType.addEventListener('change', ()=>{ const d=IND_DEFS.find(x=>x.code===indType.value)||IND_DEFS[0]; document.getElementById('indPeriod').value=String(d.period); document.getElementById('indPeriod').style.display=d.hasPeriod?'':'none'; });
+  indType.addEventListener('change', ()=>{ const d=IND_DEFS.find(x=>x.code===indType.value)||IND_DEFS[0]; document.getElementById('indPeriod').value=String(d.period); document.getElementById('indPeriod').style.display=d.hasPeriod?'':'none'; document.getElementById('indDegree').style.display=d.hasDegree?'':'none'; document.getElementById('indAtrPeriod').style.display=d.hasAtrPeriod?'':'none'; document.getElementById('indK').style.display=d.hasWidthK?'':'none'; if(d.hasDegree) document.getElementById('indDegree').value=String(d.degree||2); if(d.hasAtrPeriod) document.getElementById('indAtrPeriod').value=String(d.atrPeriod||d.period); if(d.hasWidthK) document.getElementById('indK').value=String(d.widthK==null?2.75:d.widthK); });
   indType.dispatchEvent(new Event('change'));
   secSel.value=String(state.secId);
   speedSel.value=String(state.speedMs);
