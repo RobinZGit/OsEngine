@@ -191,6 +191,8 @@ export interface LogicIndicatorSignalRow {
   indicator_id: number;
   position_event: 'open' | 'close';
   position_side: 'long' | 'short';
+  /** OR-группа: внутри группы сигналы AND, группы между собой OR (0 — историческая одна группа). */
+  signal_group?: number;
   signal_kind: 'trend' | 'counter';
   /** security = бумага; base_asset = база; contango = ряд (фьючерс − база) */
   signal_acts_on?: 'security' | 'base_asset' | 'contango' | 'portfolio';

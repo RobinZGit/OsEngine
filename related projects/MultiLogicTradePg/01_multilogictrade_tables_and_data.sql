@@ -1893,6 +1893,9 @@ CREATE TABLE IF NOT EXISTS logic_indicator_signals (
     indicator_id INTEGER NOT NULL REFERENCES indicators(id) ON DELETE RESTRICT,
     position_event VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (position_event IN ('open', 'close')),
     position_side VARCHAR(10) NOT NULL DEFAULT 'long' CHECK (position_side IN ('long', 'short')),
+    -- OR-группа: сигналы внутри группы объединяются через AND, группы — через OR.
+    -- 0 — историческое поведение (одна AND-группа на событие/сторону).
+    signal_group INTEGER NOT NULL DEFAULT 0 CHECK (signal_group >= 0),
     signal_kind VARCHAR(10) NOT NULL CHECK (signal_kind IN ('trend', 'counter')),
     signal_acts_on VARCHAR(20) NOT NULL DEFAULT 'security'
         CHECK (signal_acts_on IN ('security', 'base_asset', 'contango', 'portfolio')),
@@ -1912,6 +1915,7 @@ ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS logic_id INTEGER RE
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS indicator_id INTEGER REFERENCES indicators(id) ON DELETE RESTRICT;
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS position_event VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (position_event IN ('open', 'close'));
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS position_side VARCHAR(10) NOT NULL DEFAULT 'long' CHECK (position_side IN ('long', 'short'));
+ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS signal_group INTEGER NOT NULL DEFAULT 0 CHECK (signal_group >= 0);
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS signal_kind VARCHAR(10) CHECK (signal_kind IN ('trend', 'counter'));
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS signal_acts_on VARCHAR(20) NOT NULL DEFAULT 'security';
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS signal_confirm_sec INTEGER NOT NULL DEFAULT 0;
@@ -1921,6 +1925,8 @@ ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS rating_test INTEGER
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS display_order INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE logic_indicator_signals ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+CREATE INDEX IF NOT EXISTS idx_logic_indicator_signals_or_group
+    ON logic_indicator_signals(logic_id, position_event, position_side, signal_group, display_order);
 
 UPDATE logic_indicator_signals
 SET signal_acts_on = 'security'
@@ -1961,6 +1967,7 @@ CREATE TABLE IF NOT EXISTS logic_signal_confirm_pending (
     bar_dt TIMESTAMP NOT NULL,
     position_event VARCHAR(10) NOT NULL DEFAULT 'open',
     position_side VARCHAR(10) NOT NULL DEFAULT 'long',
+    signal_group INTEGER NOT NULL DEFAULT 0,
     signal_kind VARCHAR(10) NOT NULL DEFAULT 'trend',
     formula TEXT NOT NULL DEFAULT '',
     fire_price NUMERIC NOT NULL,
@@ -1972,11 +1979,31 @@ CREATE TABLE IF NOT EXISTS logic_signal_confirm_pending (
     note TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     confirmed_at TIMESTAMP,
-    UNIQUE (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side)
+    UNIQUE (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side, signal_group)
 );
 CREATE INDEX IF NOT EXISTS idx_signal_confirm_pending_due
     ON logic_signal_confirm_pending(status, deadline)
     WHERE status = 'pending';
+
+-- Upgrade existing DBs: pending-подтверждение теперь различает OR-группы.
+ALTER TABLE logic_signal_confirm_pending ADD COLUMN IF NOT EXISTS signal_group INTEGER NOT NULL DEFAULT 0;
+DO $$
+DECLARE
+    v_conname TEXT;
+BEGIN
+    SELECT conname INTO v_conname
+    FROM pg_constraint
+    WHERE conrelid = 'logic_signal_confirm_pending'::regclass
+      AND contype = 'u'
+      AND pg_get_constraintdef(oid) NOT LIKE '%signal_group%'
+    LIMIT 1;
+    IF v_conname IS NOT NULL THEN
+        EXECUTE format('ALTER TABLE logic_signal_confirm_pending DROP CONSTRAINT %I', v_conname);
+    END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_logic_signal_confirm_pending_group
+    ON logic_signal_confirm_pending(logic_id, security_id, timeframe_id, bar_dt,
+                                    position_event, position_side, signal_group);
 
 COMMENT ON TABLE logic_signal_confirm_pending IS
 'Отложенные подтверждения сигналов логик (#972): группа (position_event × position_side) '
@@ -2081,9 +2108,12 @@ CREATE INDEX IF NOT EXISTS idx_logic_indicator_signals_indicator_id
 COMMENT ON TABLE logic_indicator_signals IS
 'Сигналы индикаторов для logics: position_event open|close, сторона long|short, тип trend|counter, '
 'signal_acts_on security|base_asset|contango. '
-'В одной логике для сделки нужны ВСЕ активные сигналы той же стороны и того же open/close (AND).';
+'Внутри signal_group активные сигналы той же стороны и open/close объединяются через AND; '
+'группы с разным signal_group — через OR (signal_group=0 — историческая одна AND-группа).';
 COMMENT ON COLUMN logic_indicator_signals.position_event IS 'open | close — открытие или закрытие позиции';
 COMMENT ON COLUMN logic_indicator_signals.position_side IS 'long | short — сторона позиции сигнала';
+COMMENT ON COLUMN logic_indicator_signals.signal_group IS
+'OR-группа: одинаковые (logic_id, position_event, position_side, signal_group) — AND; разные signal_group — OR';
 COMMENT ON COLUMN logic_indicator_signals.signal_kind IS 'trend | counter';
 COMMENT ON COLUMN logic_indicator_signals.signal_acts_on IS
 'security — торгуемая бумага; base_asset — базовый актив; contango — ряд (фьючерс − база) как цены для индикатора';

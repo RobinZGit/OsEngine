@@ -1921,6 +1921,7 @@ DECLARE
     v_confirm_sec INTEGER;           -- #972: настройка подтверждения группы (сек)
     v_group_filter_event TEXT;       -- #972: создавать только подтверждённую группу
     v_group_filter_side TEXT;
+    v_group_filter_group INTEGER;    -- OR-группа подтверждённого сигнала
     v_group_filter_sec INTEGER;      -- #990: подтверждение на уровне бумаги (security_id)
     v_expected_dir TEXT;             -- #972: направление подтверждения up/down
     v_portfolio_did_close BOOLEAN := FALSE;
@@ -1965,6 +1966,7 @@ BEGIN
     v_confirm_disabled := COALESCE(NULLIF(current_setting('app.confirm_disabled', TRUE), '')::BOOLEAN, FALSE);
     v_group_filter_event := lower(NULLIF(current_setting('app.confirm_group_event', TRUE), ''));
     v_group_filter_side := lower(NULLIF(current_setting('app.confirm_group_side', TRUE), ''));
+    v_group_filter_group := NULLIF(current_setting('app.confirm_group_signal_group', TRUE), '')::INTEGER;
     v_group_filter_sec := NULLIF(current_setting('app.confirm_group_sec', TRUE), '')::INTEGER;
     v_confirm_sec := 0;
 
@@ -2173,12 +2175,12 @@ BEGIN
         v_is_futures := logic_security_is_futures(v_sec.security_id);
 
         FOR v_grp IN
-            SELECT lis.position_event, lis.position_side
+            SELECT lis.position_event, lis.position_side, lis.signal_group
             FROM logic_indicator_signals lis
             WHERE lis.logic_id = p_logic_id AND lis.is_active = TRUE
               AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
-            GROUP BY lis.position_event, lis.position_side
-            ORDER BY lis.position_event, lis.position_side
+            GROUP BY lis.position_event, lis.position_side, lis.signal_group
+            ORDER BY lis.position_event, lis.position_side, lis.signal_group
         LOOP
             -- Shadow только для просевшей стороны; другая сторона бумаги остаётся боевой.
             v_is_shadow := COALESCE(v_logic.portfolio_trading_paused, FALSE)
@@ -2214,6 +2216,7 @@ BEGIN
                   AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
                   AND lis.position_event = v_grp.position_event
                   AND lis.position_side = v_grp.position_side
+                  AND lis.signal_group = v_grp.signal_group
                 ORDER BY lis.display_order, lis.id
             LOOP
                 -- ТФ сигнала (tf= в формуле) и его последний закрытый бар
@@ -2328,9 +2331,12 @@ BEGIN
             END IF;
 
             -- #972: повторный прогон после подтверждения — создаём только подтверждённую группу.
-            IF (COALESCE(v_group_filter_event, '') <> '' OR COALESCE(v_group_filter_side, '') <> '')
+            IF (COALESCE(v_group_filter_event, '') <> '' OR COALESCE(v_group_filter_side, '') <> ''
+                OR v_group_filter_group IS NOT NULL)
                AND (v_group_filter_event <> lower(COALESCE(v_grp.position_event, 'open'))
-                    OR v_group_filter_side <> lower(COALESCE(v_grp.position_side, 'long'))) THEN
+                    OR v_group_filter_side <> lower(COALESCE(v_grp.position_side, 'long'))
+                    OR (v_group_filter_group IS NOT NULL
+                        AND v_grp.signal_group <> v_group_filter_group)) THEN
                 CONTINUE;
             END IF;
             -- #972: подтверждение типа сигнала. Все активные сигналы группы сработали (AND), но
@@ -2345,6 +2351,7 @@ BEGIN
                   AND lis.is_active = TRUE
                   AND lis.position_event = v_grp.position_event
                   AND lis.position_side = v_grp.position_side
+                  AND lis.signal_group = v_grp.signal_group
                   AND lis.signal_confirm_sec > 0;
                 IF v_confirm_sec > 0 THEN
                     v_expected_dir := CASE
@@ -2354,16 +2361,17 @@ BEGIN
                     END;
                     INSERT INTO logic_signal_confirm_pending (
                         logic_id, security_id, timeframe_id, bar_dt,
-                        position_event, position_side, signal_kind, formula,
+                        position_event, position_side, signal_group, signal_kind, formula,
                         fire_price, expected_dir, confirm_sec, deadline
                     )
                     VALUES (
                         p_logic_id, v_sec.security_id, v_tf_id, v_closed_bar_dt,
-                        v_grp.position_event, v_grp.position_side, v_signal_kind, v_formulas,
+                        v_grp.position_event, v_grp.position_side, v_grp.signal_group,
+                        v_signal_kind, v_formulas,
                         v_pp, v_expected_dir, v_confirm_sec,
                         CURRENT_TIMESTAMP + make_interval(secs => v_confirm_sec)
                     )
-                    ON CONFLICT (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side)
+                    ON CONFLICT (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side, signal_group)
                     DO NOTHING;
                     PERFORM logic_trade_log(
                         p_logic_id,
@@ -2773,7 +2781,8 @@ END;
 $$;
 
 COMMENT ON FUNCTION process_logic_trades(INTEGER) IS
-'AND по группам (position_event × position_side): сделка только если все активные сигналы группы сработали; '
+'AND внутри signal_group, OR между группами (position_event × position_side × signal_group): сделка, '
+'если все активные сигналы хотя бы одной группы сработали; signal_group=0 — историческая одна AND-группа; '
 'рейтинг сигнала на логике обновляется через pending на следующей свече TF; '
 'при OPT() — бумажные ветки opt_lane и promote каждые opt_eval_candles';
 
@@ -2943,6 +2952,7 @@ DECLARE
     v_confirm_sec INTEGER;           -- #972: настройка подтверждения группы (сек)
     v_group_filter_event TEXT;       -- #972: создавать только подтверждённую группу
     v_group_filter_side TEXT;
+    v_group_filter_group INTEGER;    -- OR-группа подтверждённого сигнала
     v_group_filter_sec INTEGER;      -- #990: подтверждение на уровне бумаги (security_id)
     v_expected_dir TEXT;             -- #972: направление подтверждения up/down
     v_light_ignore_dedup BOOLEAN;    -- #990: молния пересчитывает закрытый бар даже если цикл уже его обработал
@@ -2984,6 +2994,7 @@ BEGIN
     v_light_ignore_dedup := COALESCE(NULLIF(current_setting('app.lightning_ignore_dedup', TRUE), '')::BOOLEAN, FALSE);
     v_group_filter_event := lower(NULLIF(current_setting('app.confirm_group_event', TRUE), ''));
     v_group_filter_side := lower(NULLIF(current_setting('app.confirm_group_side', TRUE), ''));
+    v_group_filter_group := NULLIF(current_setting('app.confirm_group_signal_group', TRUE), '')::INTEGER;
     v_group_filter_sec := NULLIF(current_setting('app.confirm_group_sec', TRUE), '')::INTEGER;
     v_confirm_sec := 0;
 
@@ -3043,13 +3054,13 @@ BEGIN
             CONTINUE;
         END IF;
         FOR v_grp IN
-            SELECT lis.position_event, lis.position_side
+            SELECT lis.position_event, lis.position_side, lis.signal_group
             FROM logic_indicator_signals lis
             WHERE lis.logic_id = p_logic_id AND lis.is_active = TRUE
               AND lower(COALESCE(lis.position_event, 'open')) = 'open'
               AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
-            GROUP BY lis.position_event, lis.position_side
-            ORDER BY lis.position_side
+            GROUP BY lis.position_event, lis.position_side, lis.signal_group
+            ORDER BY lis.position_side, lis.signal_group
         LOOP
             v_all_ok := TRUE;
             v_formulas := NULL;
@@ -3066,6 +3077,7 @@ BEGIN
                   AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
                   AND lis.position_event = v_grp.position_event
                   AND lis.position_side = v_grp.position_side
+                  AND lis.signal_group = v_grp.signal_group
                 ORDER BY lis.display_order, lis.id
             LOOP
                 SELECT * INTO v_pt
@@ -3119,9 +3131,12 @@ BEGIN
             END IF;
 
             -- #972: повторный прогон после подтверждения — создаём только подтверждённую группу.
-            IF (COALESCE(v_group_filter_event, '') <> '' OR COALESCE(v_group_filter_side, '') <> '')
+            IF (COALESCE(v_group_filter_event, '') <> '' OR COALESCE(v_group_filter_side, '') <> ''
+                OR v_group_filter_group IS NOT NULL)
                AND (v_group_filter_event <> lower(COALESCE(v_grp.position_event, 'open'))
-                    OR v_group_filter_side <> lower(COALESCE(v_grp.position_side, 'long'))) THEN
+                    OR v_group_filter_side <> lower(COALESCE(v_grp.position_side, 'long'))
+                    OR (v_group_filter_group IS NOT NULL
+                        AND v_grp.signal_group <> v_group_filter_group)) THEN
                 CONTINUE;
             END IF;
             -- #972: подтверждение типа сигнала (см. process_logic_trades).
@@ -3133,6 +3148,7 @@ BEGIN
                   AND lis.is_active = TRUE
                   AND lis.position_event = v_grp.position_event
                   AND lis.position_side = v_grp.position_side
+                  AND lis.signal_group = v_grp.signal_group
                   AND lis.signal_confirm_sec > 0;
                 IF v_confirm_sec > 0 THEN
                     v_expected_dir := CASE
@@ -3142,16 +3158,17 @@ BEGIN
                     END;
                     INSERT INTO logic_signal_confirm_pending (
                         logic_id, security_id, timeframe_id, bar_dt,
-                        position_event, position_side, signal_kind, formula,
+                        position_event, position_side, signal_group, signal_kind, formula,
                         fire_price, expected_dir, confirm_sec, deadline
                     )
                     VALUES (
                         p_logic_id, v_sec.security_id, v_tf_id, v_closed_bar_dt,
-                        v_grp.position_event, v_grp.position_side, v_signal_kind, v_formulas,
+                        v_grp.position_event, v_grp.position_side, v_grp.signal_group,
+                        v_signal_kind, v_formulas,
                         v_pp, v_expected_dir, v_confirm_sec,
                         CURRENT_TIMESTAMP + make_interval(secs => v_confirm_sec)
                     )
-                    ON CONFLICT (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side)
+                    ON CONFLICT (logic_id, security_id, timeframe_id, bar_dt, position_event, position_side, signal_group)
                     DO NOTHING;
                     PERFORM logic_trade_log(
                         p_logic_id,
@@ -3420,7 +3437,7 @@ BEGIN
 
     FOR v_pend IN
         SELECT p.id, p.logic_id, p.security_id, p.timeframe_id, p.bar_dt,
-               p.position_event, p.position_side, p.signal_kind, p.formula,
+               p.position_event, p.position_side, p.signal_group, p.signal_kind, p.formula,
                p.fire_price, p.expected_dir, p.confirm_sec, p.deadline,
                l.is_enabled, COALESCE(l.use_as_terminal_signal, FALSE) AS use_sig,
                a.is_active AS account_active
@@ -3527,6 +3544,7 @@ BEGIN
         PERFORM set_config('app.confirm_disabled', 'TRUE', TRUE);
         PERFORM set_config('app.confirm_group_event', v_pend.position_event, TRUE);
         PERFORM set_config('app.confirm_group_side', v_pend.position_side, TRUE);
+        PERFORM set_config('app.confirm_group_signal_group', COALESCE(v_pend.signal_group, 0)::text, TRUE);
         PERFORM set_config('app.confirm_group_sec', v_pend.security_id::text, TRUE);
 
         v_created_this := 0;
@@ -3542,6 +3560,7 @@ BEGIN
         PERFORM set_config('app.confirm_disabled', '', TRUE);
         PERFORM set_config('app.confirm_group_event', '', TRUE);
         PERFORM set_config('app.confirm_group_side', '', TRUE);
+        PERFORM set_config('app.confirm_group_signal_group', '', TRUE);
         PERFORM set_config('app.confirm_group_sec', '', TRUE);
 
         IF v_created_this = 0 THEN

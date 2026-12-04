@@ -305,7 +305,8 @@ $$;
 
 -- Validation: portfolio signals must be on logic TF.
 -- Portfolio и per-security/base/contango сигналы могут сосуществовать для одного
--- события/направления как независимые AND-группы (исполняются раздельно).
+-- события/направления как независимые группы; внутри группы сигналы объединяются через AND,
+-- группы одного события/направления — через OR (signal_group).
 CREATE OR REPLACE FUNCTION logic_portfolio_signals_validate(p_logic_id INTEGER)
 RETURNS TABLE(ok BOOLEAN, message TEXT)
 LANGUAGE plpgsql STABLE AS $$
@@ -876,13 +877,13 @@ BEGIN
     PERFORM set_config('app.portfolio_backtest_run_id', p_run_id::TEXT, TRUE);
 
     FOR v_grp IN
-        SELECT lis.position_event, lis.position_side
+        SELECT lis.position_event, lis.position_side, lis.signal_group
         FROM logic_indicator_signals lis
         WHERE lis.logic_id = p_logic_id
           AND lis.is_active = TRUE
           AND COALESCE(lis.signal_acts_on, 'security') = 'portfolio'
-        GROUP BY lis.position_event, lis.position_side
-        ORDER BY lis.position_event, lis.position_side
+        GROUP BY lis.position_event, lis.position_side, lis.signal_group
+        ORDER BY lis.position_event, lis.position_side, lis.signal_group
     LOOP
         v_all_ok := TRUE;
 
@@ -893,6 +894,7 @@ BEGIN
               AND lis.is_active = TRUE
               AND lis.position_event = v_grp.position_event
               AND lis.position_side = v_grp.position_side
+              AND lis.signal_group = v_grp.signal_group
               AND COALESCE(lis.signal_acts_on, 'security') = 'portfolio'
             ORDER BY lis.display_order, lis.id
         LOOP
@@ -1015,13 +1017,13 @@ BEGIN
     WHERE l.id = p_logic_id;
 
     FOR v_grp IN
-        SELECT lis.position_event, lis.position_side
+        SELECT lis.position_event, lis.position_side, lis.signal_group
         FROM logic_indicator_signals lis
         WHERE lis.logic_id = p_logic_id
           AND lis.is_active = TRUE
           AND COALESCE(lis.signal_acts_on, 'security') = 'portfolio'
-        GROUP BY lis.position_event, lis.position_side
-        ORDER BY lis.position_event, lis.position_side
+        GROUP BY lis.position_event, lis.position_side, lis.signal_group
+        ORDER BY lis.position_event, lis.position_side, lis.signal_group
     LOOP
         v_all_ok := TRUE;
 
@@ -1032,6 +1034,7 @@ BEGIN
               AND lis.is_active = TRUE
               AND lis.position_event = v_grp.position_event
               AND lis.position_side = v_grp.position_side
+              AND lis.signal_group = v_grp.signal_group
               AND COALESCE(lis.signal_acts_on, 'security') = 'portfolio'
             ORDER BY lis.display_order, lis.id
         LOOP

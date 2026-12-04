@@ -101,6 +101,7 @@ async function buildLogicBundle(db, ids) {
       i.code AS indicator_code,
       lis.position_event,
       lis.position_side,
+      lis.signal_group,
       lis.signal_kind,
       COALESCE(lis.signal_acts_on, 'security') AS signal_acts_on,
       lis.formula,
@@ -157,6 +158,7 @@ async function buildLogicBundle(db, ids) {
       indicator_code: s.indicator_code,
       position_event: s.position_event,
       position_side: s.position_side,
+      signal_group: Number.isInteger(Number(s.signal_group)) ? Number(s.signal_group) : 0,
       signal_kind: s.signal_kind,
       signal_acts_on: ['security', 'base_asset', 'contango', 'portfolio'].includes(
         s.signal_acts_on
@@ -416,16 +418,19 @@ async function replaceLogicContents(client, logicId, item, warnings, nameForWarn
     await client.query(
       `
       INSERT INTO logic_indicator_signals (
-        logic_id, indicator_id, position_event, position_side, signal_kind, signal_acts_on,
+        logic_id, indicator_id, position_event, position_side, signal_group, signal_kind, signal_acts_on,
         formula, rating, rating_test, display_order, is_active
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, $8, $9)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, $9, $10)
       `,
       [
         logicId,
         indicatorId,
         sig.position_event === 'close' ? 'close' : 'open',
         sig.position_side === 'short' ? 'short' : 'long',
+        Number.isInteger(Number(sig.signal_group)) && Number(sig.signal_group) >= 0
+          ? Number(sig.signal_group)
+          : 0,
         sig.signal_kind === 'counter' ? 'counter' : 'trend',
         ['security', 'base_asset', 'contango', 'portfolio'].includes(sig.signal_acts_on)
           ? sig.signal_acts_on

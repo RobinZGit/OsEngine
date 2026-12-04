@@ -1686,21 +1686,7 @@
                             {{ isOptResetting(row.id) ? '…' : 'Параметры по умолчанию' }}
                           </button>
 
-                          <button
-                            type="button"
-                            class="btn btn-sm btn-open-event"
-                            (click)="openSignalPicker(row.id, 'open', $event)"
-                          >
-                            + Открытие
-                          </button>
 
-                          <button
-                            type="button"
-                            class="btn btn-sm btn-close-event"
-                            (click)="openSignalPicker(row.id, 'close', $event)"
-                          >
-                            + Закрытие
-                          </button>
 
                         </span>
 
@@ -1715,11 +1701,13 @@
                       }
 
                       <p class="signals-and-hint">
-                        Сделка только если <strong>все</strong> активные сигналы той же стороны и
-                        того же действия сработали вместе (AND). Для OR — отдельные логики.
+                        Сигналы разбиты на разделы «Открытие/Закрытие × Long/Short». Внутри одной
+                        группы срабатывают <strong>все</strong> активные сигналы (И), между группами
+                        одного раздела — <strong>достаточно любой</strong> (ИЛИ). Старые логики с
+                        одной группой работают как раньше (все сигналы вместе = И).
                         Тип сигнала: <strong>по течению</strong> (follow / пробой / импульс) или
-                        <strong>против</strong> (fade / возврат от края). Не смешивайте в одном AND
-                        пробой и mean-reversion — сделок почти не будет.
+                        <strong>против</strong> (fade / возврат от края). Не смешивайте в одной
+                        группе пробой и mean-reversion — сделок почти не будет.
                         Колонка <strong>Действует на</strong>: «Бумага» — торгуемый инструмент;
                         «Базовый актив» — underlying фьючерса;
                         «Контанго» — ряд цен (фьючерс − база), на нём считается индикатор как обычно.
@@ -1883,7 +1871,8 @@
                               <strong>{{ positionEventLabel(signalPicker.positionEvent) }}</strong>
                             } @else {
                               Добавить индикатор —
-                              <strong>{{ positionEventLabel(signalPicker.positionEvent) }}</strong>
+                              <strong>{{ positionEventLabel(signalPicker.positionEvent) }}</strong>,
+                              группа {{ signalPicker.signalGroup + 1 }}
                             }
                           </p>
 
@@ -1936,7 +1925,8 @@
                           </div>
 
                           <p class="picker-hint">
-                            Действие: <strong>{{ positionEventLabel(signalPicker.positionEvent) }}</strong>.
+                            Действие: <strong>{{ positionEventLabel(signalPicker.positionEvent) }}</strong>,
+                            группа: <strong>{{ signalPicker.signalGroup + 1 }}</strong>.
                             Шаблон формулы — <code>sig_trend_def</code> (по течению) /
                             <code>sig_ct_def</code> (против); для коридоров: пробой UPPER / зона LOWER.
                             Сейчас: {{ signalKindLabel(signalPicker.signalKind) }}.
@@ -2008,7 +1998,50 @@
 
                       }
 
-                      <table class="signals-table">
+                      @for (ev of signalEvents; track ev) {
+                        @for (side of signalSides; track side) {
+                            <div class="sig-section">
+                              <div class="sig-section-head">
+                                <strong>{{ positionEventLabel(ev) }} · {{ positionSideLabel(side) }}</strong>
+                                <button
+                                  type="button"
+                                  class="btn btn-sm btn-open-event"
+                                  title="Добавить ещё одну OR-группу сигналов"
+                                  (click)="openSignalPicker(row.id, ev, $event, nextSignalGroupFor(row.id, ev, side))"
+                                >+ Группа «ИЛИ»</button>
+                              </div>
+                              @if (!hasSectionSignals(row.id, ev, side)) {
+                                <div class="sig-group-empty">
+                                  <span class="empty">Нет сигналов</span>
+                                  <button
+                                    type="button"
+                                    class="btn btn-sm"
+                                    (click)="openSignalPicker(row.id, ev, $event, 0)"
+                                  >+ Сигнал</button>
+                                </div>
+                              }
+
+                              @for (grp of signalGroupsFor(row.id, ev, side); track grp; let gi = $index) {
+                                @if (gi > 0) {
+                                  <div class="sig-or-divider"><span>ИЛИ</span></div>
+                                }
+                                <div class="sig-group">
+                                  <div class="sig-group-head">
+                                    <span class="sig-group-label">Группа {{ grp + 1 }} — сигналы внутри через И</span>
+                                    <button
+                                      type="button"
+                                      class="btn btn-sm"
+                                      title="Добавить сигнал в эту группу"
+                                      (click)="openSignalPicker(row.id, ev, $event, grp)"
+                                    >+ Сигнал</button>
+                                    <button
+                                      type="button"
+                                      class="btn btn-sm btn-muted"
+                                      title="Удалить всю группу сигналов"
+                                      (click)="deleteSignalGroup(row.id, ev, side, grp, $event)"
+                                    >Удалить группу</button>
+                                  </div>
+                                  <table class="signals-table">
 
                         <thead>
 
@@ -2042,7 +2075,7 @@
 
                         <tbody>
 
-                          @for (sig of signalsFor(row.id); track sig.id) {
+                          @for (sig of signalsForGroup(row.id, ev, side, grp); track sig.id) {
 
                             <tr
                               class="sig-main-row"
@@ -2372,7 +2405,12 @@
 
                         </tbody>
 
-                      </table>
+                                  </table>
+                                </div>
+                              }
+                            </div>
+                        }
+                      }
 
                       <p class="signals-help">
 

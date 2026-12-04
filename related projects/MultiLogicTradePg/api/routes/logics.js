@@ -113,23 +113,31 @@ function shortSignalToken(s) {
  */
 function buildSignalSummary(rows) {
   const groups = {
-    long: { open: [], close: [] },
-    short: { open: [], close: [] },
+    long: { open: new Map(), close: new Map() },
+    short: { open: new Map(), close: new Map() },
   };
   for (const s of rows) {
     const side = Object.prototype.hasOwnProperty.call(groups, s.position_side)
       ? s.position_side
       : 'long';
     const ev = s.position_event === 'close' ? 'close' : 'open';
-    groups[side][ev].push(shortSignalToken(s));
+    const groupNo = Number.isInteger(Number(s.signal_group)) ? Number(s.signal_group) : 0;
+    const byGroup = groups[side][ev];
+    if (!byGroup.has(groupNo)) byGroup.set(groupNo, []);
+    byGroup.get(groupNo).push(shortSignalToken(s));
   }
+  const formatGroups = (byGroup) =>
+    [...byGroup.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, tokens]) => tokens.join('∧'))
+      .join('∨');
   const parts = [];
   for (const [side, label] of [['long', 'Л'], ['short', 'Ш']]) {
     const g = groups[side];
-    if (g.open.length === 0 && g.close.length === 0) continue;
+    if (g.open.size === 0 && g.close.size === 0) continue;
     const seg = [];
-    if (g.open.length > 0) seg.push(`вх ${g.open.join('∧')}`);
-    if (g.close.length > 0) seg.push(`вых ${g.close.join('∧')}`);
+    if (g.open.size > 0) seg.push(`вх ${formatGroups(g.open)}`);
+    if (g.close.size > 0) seg.push(`вых ${formatGroups(g.close)}`);
     parts.push(`${label}: ${seg.join(', ')}`);
   }
   return parts.join(' | ');
@@ -196,7 +204,7 @@ app.get('/api/logics', async (_req, res) => {
     if (result.length > 0) {
       const { rows: sigRows } = await pool.query(
         `
-        SELECT lis.logic_id, lis.position_event, lis.position_side,
+        SELECT lis.logic_id, lis.position_event, lis.position_side, lis.signal_group,
                i.code AS indicator_code, lis.formula
         FROM logic_indicator_signals lis
         JOIN indicators i ON i.id = lis.indicator_id
@@ -500,11 +508,11 @@ app.post('/api/logics/:id/copy', async (req, res) => {
     await client.query(
       `
       INSERT INTO logic_indicator_signals (
-        logic_id, indicator_id, position_event, position_side, signal_kind,
+        logic_id, indicator_id, position_event, position_side, signal_group, signal_kind,
         signal_acts_on, formula, rating, rating_test, display_order, is_active
       )
       SELECT
-        $1, indicator_id, position_event, position_side, signal_kind,
+        $1, indicator_id, position_event, position_side, signal_group, signal_kind,
         signal_acts_on, formula, 0, 0, display_order, is_active
       FROM logic_indicator_signals
       WHERE logic_id = $2
@@ -1018,6 +1026,7 @@ app.post('/api/logics/:id/opt-grid-apply-best', async (req, res) => {
       `
       SELECT
         lis.id, lis.logic_id, lis.indicator_id, lis.position_event, lis.position_side,
+        lis.signal_group,
         lis.signal_kind, COALESCE(lis.signal_acts_on, 'security') AS signal_acts_on,
         lis.formula, lis.rating, lis.rating_test, lis.display_order, lis.is_active,
         i.code AS indicator_code, i.name AS indicator_name
@@ -1493,6 +1502,7 @@ app.post('/api/logics/:id/opt-reset', async (req, res) => {
         lis.indicator_id,
         lis.position_event,
         lis.position_side,
+        lis.signal_group,
         lis.signal_kind,
         lis.formula,
         lis.rating,
@@ -1560,6 +1570,7 @@ app.get('/api/logic-indicator-signals', async (req, res) => {
         lis.indicator_id,
         lis.position_event,
         lis.position_side,
+        lis.signal_group,
         lis.signal_kind,
         COALESCE(lis.signal_acts_on, 'security') AS signal_acts_on,
         lis.signal_confirm_sec,
@@ -1608,6 +1619,7 @@ app.get('/api/logic-signal-ratings/history', async (req, res) => {
         lis.logic_id,
         lis.position_event,
         lis.position_side,
+        lis.signal_group,
         lis.signal_kind,
         lis.formula,
         lis.rating,
@@ -1697,6 +1709,8 @@ app.post('/api/logic-indicator-signals', async (req, res) => {
   const positionEvent = req.body?.position_event;
   const positionSide = req.body?.position_side;
   const signalKind = req.body?.signal_kind;
+  const rawSignalGroup = req.body?.signal_group;
+  const signalGroup = rawSignalGroup == null || rawSignalGroup === '' ? 0 : Number(rawSignalGroup);
   const rawActsOn = typeof req.body?.signal_acts_on === 'string' ? req.body.signal_acts_on.trim().toLowerCase() : 'security';
   const signalActsOn = ['security', 'base_asset', 'contango', 'portfolio'].includes(rawActsOn) ? rawActsOn : 'security';
   const formula = btrimStr(req.body?.formula);
@@ -1718,6 +1732,10 @@ app.post('/api/logic-indicator-signals', async (req, res) => {
   }
   if (signalKind !== 'trend' && signalKind !== 'counter') {
     res.status(400).json({ error: 'signal_kind must be trend or counter' });
+    return;
+  }
+  if (!Number.isInteger(signalGroup) || signalGroup < 0) {
+    res.status(400).json({ error: 'signal_group must be a non-negative integer' });
     return;
   }
   if (!formula) {
@@ -1771,11 +1789,11 @@ app.post('/api/logic-indicator-signals', async (req, res) => {
     const { rows } = await pool.query(
       `
       INSERT INTO logic_indicator_signals
-        (logic_id, indicator_id, position_event, position_side, signal_kind, signal_acts_on, formula, display_order)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      RETURNING id, logic_id, indicator_id, position_event, position_side, signal_kind, signal_acts_on, signal_confirm_sec, formula, rating, rating_test, display_order, is_active
+        (logic_id, indicator_id, position_event, position_side, signal_group, signal_kind, signal_acts_on, formula, display_order)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING id, logic_id, indicator_id, position_event, position_side, signal_group, signal_kind, signal_acts_on, signal_confirm_sec, formula, rating, rating_test, display_order, is_active
     `,
-      [logicId, indicatorId, positionEvent, positionSide, signalKind, signalActsOn, formula, displayOrder]
+      [logicId, indicatorId, positionEvent, positionSide, signalGroup, signalKind, signalActsOn, formula, displayOrder]
     );
     const row = rows[0];
     const { rows: meta } = await pool.query(
@@ -1836,6 +1854,12 @@ app.put('/api/logic-indicator-signals/:id', async (req, res) => {
   const signalKind = hasKind ? String(req.body?.signal_kind) : null;
   if (hasKind && signalKind !== 'trend' && signalKind !== 'counter') {
     res.status(400).json({ error: 'signal_kind must be trend or counter' });
+    return;
+  }
+  const hasGroup = Object.prototype.hasOwnProperty.call(req.body || {}, 'signal_group');
+  const rawSignalGroupPut = hasGroup ? Number(req.body?.signal_group) : null;
+  if (hasGroup && (!Number.isInteger(rawSignalGroupPut) || rawSignalGroupPut < 0)) {
+    res.status(400).json({ error: 'signal_group must be a non-negative integer' });
     return;
   }
   try {
@@ -1911,11 +1935,12 @@ app.put('/api/logic-indicator-signals/:id', async (req, res) => {
           indicator_id = COALESCE($6::int, indicator_id),
           position_event = COALESCE($7::varchar, position_event),
           position_side = COALESCE($8::varchar, position_side),
-          signal_kind = COALESCE($9::varchar, signal_kind)
+          signal_kind = COALESCE($9::varchar, signal_kind),
+          signal_group = COALESCE($10::int, signal_group)
       WHERE id = $1
-      RETURNING id, logic_id, indicator_id, position_event, position_side, signal_kind, signal_acts_on, signal_confirm_sec, formula, rating, rating_test, display_order, is_active
+      RETURNING id, logic_id, indicator_id, position_event, position_side, signal_group, signal_kind, signal_acts_on, signal_confirm_sec, formula, rating, rating_test, display_order, is_active
     `,
-      [id, formula, isActive === undefined ? null : isActive, signalActsOn, signalConfirmSec, indicatorId, positionEvent, positionSide, signalKind]
+      [id, formula, isActive === undefined ? null : isActive, signalActsOn, signalConfirmSec, indicatorId, positionEvent, positionSide, signalKind, rawSignalGroupPut]
     );
     const row = rows[0];
     const { rows: meta } = await pool.query(

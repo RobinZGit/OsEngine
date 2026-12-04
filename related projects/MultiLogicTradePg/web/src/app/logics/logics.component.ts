@@ -112,6 +112,8 @@ type SignalPickerState = {
   positionEvent: PositionEvent;
   positionSide: PositionSide;
   signalKind: SignalKind;
+  /** OR-группа, в которую добавляются сигналы. */
+  signalGroup: number;
   /** #1012: id редактируемого сигнала; null/undefined — режим добавления. */
   editSignalId?: number;
 } | null;
@@ -346,6 +348,8 @@ export class LogicsComponent implements OnInit, OnDestroy {
 
   signalPicker: SignalPickerState = null;
   pickerSelectedIds = new Set<number>();
+  readonly signalEvents: PositionEvent[] = ['open', 'close'];
+  readonly signalSides: PositionSide[] = ['long', 'short'];
 
   securityPickerLogicId: number | null = null;
   pickerSelectedSecurityIds = new Set<number>();
@@ -3855,17 +3859,71 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
     return this.logicSignals.get(logicId) ?? [];
   }
 
+  signalGroupsFor(logicId: number, positionEvent: PositionEvent, positionSide: PositionSide): number[] {
+    const rows = this.signalsFor(logicId).filter(
+      (s) => s.position_event === positionEvent && s.position_side === positionSide
+    );
+    const groups = new Set<number>();
+    for (const s of rows) {
+      groups.add(Number(s.signal_group ?? 0));
+    }
+    const arr = Array.from(groups);
+    arr.sort((a, b) => a - b);
+    return arr.length ? arr : [0];
+  }
+
+  signalsForGroup(logicId: number, positionEvent: PositionEvent, positionSide: PositionSide, signalGroup: number): LogicIndicatorSignalRow[] {
+    return this.signalsFor(logicId)
+      .filter(
+        (s) =>
+          s.position_event === positionEvent &&
+          s.position_side === positionSide &&
+          (Number(s.signal_group ?? 0) === signalGroup)
+      )
+      .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.id - b.id);
+  }
+
+  nextSignalGroupFor(logicId: number, positionEvent: PositionEvent, positionSide: PositionSide): number {
+    const groups = this.signalGroupsFor(logicId, positionEvent, positionSide);
+    return groups.length ? Math.max(...groups) + 1 : 0;
+  }
+
+  hasSectionSignals(logicId: number, positionEvent: PositionEvent, positionSide: PositionSide): boolean {
+    return this.signalsFor(logicId).some(
+      (s) => s.position_event === positionEvent && s.position_side === positionSide
+    );
+  }
+
+  /** Удалить все сигналы OR-группы (вherited group=0 тоже можно удалить). */
+  deleteSignalGroup(
+    logicId: number,
+    positionEvent: PositionEvent,
+    positionSide: PositionSide,
+    signalGroup: number,
+    event: Event
+  ): void {
+    event.stopPropagation();
+    const ids = this.signalsForGroup(logicId, positionEvent, positionSide, signalGroup).map((s) => s.id);
+    if (ids.length === 0) return;
+    if (!window.confirm(`Удалить группу сигналов (${ids.length})?`)) return;
+    forkJoin(ids.map((id) => this.logicsService.deleteLogicIndicatorSignal(id))).subscribe({
+      next: () => this.loadSignalsForLogic(logicId, true),
+      error: () => this.loadSignalsForLogic(logicId, true),
+    });
+  }
+
   isSignalsLoading(logicId: number): boolean {
     return this.signalsLoading.has(logicId);
   }
 
-  openSignalPicker(logicId: number, positionEvent: PositionEvent, event: Event): void {
+  openSignalPicker(logicId: number, positionEvent: PositionEvent, event: Event, signalGroup: number = 0): void {
     event.stopPropagation();
     this.signalPicker = {
       logicId,
       positionEvent,
       positionSide: 'long',
       signalKind: positionEvent === 'open' ? 'trend' : 'counter',
+      signalGroup,
     };
     this.pickerSelectedIds.clear();
     if (!this.expandedLogics.has(logicId)) {
@@ -3900,6 +3958,7 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
       positionEvent: signal.position_event,
       positionSide: signal.position_side,
       signalKind: signal.signal_kind,
+      signalGroup: Number(signal.signal_group ?? 0),
       editSignalId: signal.id,
     };
     this.pickerSelectedIds.clear();
@@ -3983,6 +4042,7 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
           indicator_id: indicatorId,
           position_event: positionEvent,
           position_side: positionSide,
+          signal_group: this.signalPicker?.signalGroup ?? 0,
           signal_kind: signalKind,
           formula,
         })

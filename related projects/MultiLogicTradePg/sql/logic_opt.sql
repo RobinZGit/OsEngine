@@ -1552,11 +1552,11 @@ BEGIN
             v_is_futures := logic_security_is_futures(v_sec.security_id);
 
             FOR v_grp IN
-                SELECT lis.position_event, lis.position_side
+                SELECT lis.position_event, lis.position_side, lis.signal_group
                 FROM logic_indicator_signals lis
                 WHERE lis.logic_id = p_logic_id AND lis.is_active = TRUE
-                GROUP BY lis.position_event, lis.position_side
-                ORDER BY lis.position_event, lis.position_side
+                GROUP BY lis.position_event, lis.position_side, lis.signal_group
+                ORDER BY lis.position_event, lis.position_side, lis.signal_group
             LOOP
                 v_all_ok := TRUE;
                 v_formulas := NULL;
@@ -1571,6 +1571,7 @@ BEGIN
                       AND lis.is_active = TRUE
                       AND lis.position_event = v_grp.position_event
                       AND lis.position_side = v_grp.position_side
+                      AND lis.signal_group = v_grp.signal_group
                     ORDER BY lis.display_order, lis.id
                 LOOP
                     -- ТФ сигнала (tf=) и его закрытый бар до close бара логики.

@@ -2540,12 +2540,12 @@ BEGIN
         v_is_futures := logic_security_is_futures(v_sec.security_id);
 
         FOR v_grp IN
-            SELECT lis.position_event, lis.position_side
+            SELECT lis.position_event, lis.position_side, lis.signal_group
             FROM logic_indicator_signals lis
             WHERE lis.logic_id = p_logic_id AND lis.is_active = TRUE
               AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
-            GROUP BY lis.position_event, lis.position_side
-            ORDER BY lis.position_event, lis.position_side
+            GROUP BY lis.position_event, lis.position_side, lis.signal_group
+            ORDER BY lis.position_event, lis.position_side, lis.signal_group
         LOOP
             v_is_shadow := logic_backtest_sec_side_shadow(
                     p_run_id, v_sec.security_id, v_grp.position_side
@@ -2584,6 +2584,7 @@ BEGIN
                   AND COALESCE(lis.signal_acts_on, 'security') <> 'portfolio'
                   AND lis.position_event = v_grp.position_event
                   AND lis.position_side = v_grp.position_side
+                  AND lis.signal_group = v_grp.signal_group
                 ORDER BY lis.display_order, lis.id
             LOOP
                 -- Inversion = ReverseSides only (Long↔Short). Do NOT invert

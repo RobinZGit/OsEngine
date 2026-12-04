@@ -484,6 +484,7 @@ export class LogicsService {
     indicator_id: number;
     position_event: 'open' | 'close';
     position_side: 'long' | 'short';
+    signal_group?: number;
     signal_kind: 'trend' | 'counter';
     signal_acts_on?: 'security' | 'base_asset' | 'contango' | 'portfolio';
     formula: string;
@@ -505,6 +506,7 @@ export class LogicsService {
       indicator_id?: number;
       position_event?: 'open' | 'close';
       position_side?: 'long' | 'short';
+      signal_group?: number;
       signal_kind?: 'trend' | 'counter';
     }
   ): Observable<LogicIndicatorSignalRow> {
