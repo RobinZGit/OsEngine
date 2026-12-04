@@ -5528,8 +5528,8 @@ COMMENT ON FUNCTION calc_ind_square(INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER,
 -- Отличие от SQUARE: степень задаётся параметром, а границы канала считаются
 -- через ATR, а не через σ остатков. x центрирован: x_j = j − (period−1)/2,
 -- поэтому Mid — значение МНК-полинома на последнем баре окна.
--- Серии: VALUE/MIDDLE, UPPER, LOWER, SLOPE (мгновенный наклон в конце окна),
--- C (коэффициент старшей степени).
+-- Серии: VALUE/MIDDLE, UPPER, LOWER, SLOPE (средний наклон середины за period
+-- баров в градусах, как у KELTNER), C (коэффициент старшей степени).
 CREATE OR REPLACE FUNCTION calc_ind_poly_array(
     p_degree INTEGER,
     p_period INTEGER,
@@ -5568,8 +5568,10 @@ DECLARE
     v_atr NUMERIC;
     v_w NUMERIC;
     v_mid NUMERIC;
-    v_slope NUMERIC;
+    v_angle NUMERIC;
     v_top NUMERIC;
+    v_mids NUMERIC[];
+    v_calc_start INTEGER;
     v_pivot NUMERIC;
     v_factor NUMERIC;
     v_tmp NUMERIC;
@@ -5619,7 +5621,10 @@ BEGIN
 
     IF v_n IS NULL OR v_n < GREATEST(v_period, v_atr_period) THEN RETURN; END IF;
 
+    v_mids := array_fill(NULL::NUMERIC, ARRAY[v_n]);
     v_start := GREATEST(v_period, v_atr_period, v_n - GREATEST(COALESCE(p_point_count, 100), 1) + 1);
+    -- Считаем середину с начала окна, чтобы для SLOPE была доступна MIDDLE[i - period].
+    v_calc_start := GREATEST(v_period, v_atr_period);
     v_center := (v_period - 1)::NUMERIC / 2;
     v_x_end := v_center;
     m := v_degree + 1;
@@ -5656,7 +5661,7 @@ BEGIN
     END LOOP;
 
     <<bars_loop>>
-    FOR i IN v_start .. v_n LOOP
+    FOR i IN v_calc_start .. v_n LOOP
         FOR k IN 0 .. (2 * v_degree) LOOP
             v_sum[k + 1] := 0;
         END LOOP;
@@ -5713,7 +5718,7 @@ BEGIN
             END LOOP;
         END LOOP;
 
-        -- Обратная подстановка: cc = 1..m, k = m-cc идёт от m-1 до 0.
+        -- Обратная подстановка.
         FOR cc IN 1 .. m LOOP
             k := m - cc;
             v_tmp := v_mat[k * (m + 1) + m + 1];
@@ -5728,26 +5733,34 @@ BEGIN
             v_pow[k + 1] := v_pow[k] * v_x_end;
         END LOOP;
         v_mid := 0;
-        v_slope := 0;
         FOR k IN 0 .. v_degree LOOP
             v_mid := v_mid + v_coef[k + 1] * v_pow[k + 1];
-            IF k >= 1 THEN
-                IF k = 1 THEN
-                    v_slope := v_slope + v_coef[k + 1];
-                ELSE
-                    v_slope := v_slope + k * v_coef[k + 1] * v_pow[k];
-                END IF;
-            END IF;
         END LOOP;
+        v_mids[i] := v_mid;
         v_top := v_coef[m];
         v_w := v_k * v_atrs[i];
+
+        IF i < v_start THEN
+            CONTINUE bars_loop;
+        END IF;
+
+        -- SLOPE как у KELTNER: наклон средней линии за period баров в градусах,
+        -- нормированный на period * ATR. Нельзя брать производную многочлена в
+        -- конце окна: вблизи границы она нестабильна.
+        v_angle := NULL;
+        IF v_ser = 'SLOPE' THEN
+            j := i - v_period;
+            IF j >= 1 AND v_mids[j] IS NOT NULL AND v_atrs[i] IS NOT NULL AND v_atrs[i] <> 0 THEN
+                v_angle := degrees(atan2(v_mid - v_mids[j], v_period * v_atrs[i]));
+            END IF;
+        END IF;
 
         dt := v_dts[i];
         value := CASE v_ser
             WHEN 'MIDDLE' THEN v_mid
             WHEN 'UPPER' THEN v_mid + v_w
             WHEN 'LOWER' THEN v_mid - v_w
-            WHEN 'SLOPE' THEN v_slope
+            WHEN 'SLOPE' THEN v_angle
             WHEN 'C' THEN v_top
         END;
         RETURN NEXT;
@@ -5756,7 +5769,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION calc_ind_poly_array(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, INTEGER, TIMESTAMP) IS
-'Полиномиальная регрессия степени 1/2/3 по close: MIDDLE/UPPER/LOWER/SLOPE/C; ширина width_k·ATR(atr_period)';
+'Полиномиальная регрессия степени 1/2/3 по close: MIDDLE/UPPER/LOWER/SLOPE/C; SLOPE — средний наклон средней линии за period баров в градусах (как у KELTNER); ширина width_k·ATR(atr_period)';
 
 CREATE OR REPLACE FUNCTION calc_ind_poly(
     p_degree INTEGER,
@@ -5889,6 +5902,8 @@ $$;
 COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER) IS
 'Устарела (#1032): ничего не делает — параметры индикатора берутся из формулы сигнала своей логики, общая серия не перезаписывается.';
 -- @end calc_ind_extra
+
+
 
 
 
@@ -26522,6 +26537,8 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
+
 
 
 

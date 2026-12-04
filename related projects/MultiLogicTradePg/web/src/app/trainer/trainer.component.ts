@@ -87,7 +87,7 @@ const INDICATOR_DEFS: IndicatorDef[] = [
   { code: 'BB', name: 'BB — Полосы Боллинджера', period: 20, onPrice: true, hasPeriod: true, desc: 'Полосы волатильности вокруг SMA. У верхней полосы — возможна перекупленность, у нижней — перепроданность; сужение полос означает низкую волатильность.' },
   { code: 'DONCHIAN', name: 'Donchian — Канал Дончиана', period: 20, onPrice: true, hasPeriod: true, desc: 'Канал максимумов и минимумов за период. Пробой верхней границы указывает на силу роста, нижней — на силу падения; внутри канала — диапазон.' },
   { code: 'KELTNER', name: 'Keltner - каналы Келтнера', period: 20, onPrice: true, hasPeriod: true, desc: 'Каналы волатильности: EMA + 2*ATR. Средняя линия - EMA, границы расширяются от ATR. Серия SLOPE показывает наклон средней линии в градусах (-90..90) и выводится отдельным подграфиком.' },
-  { code: 'POLY', name: 'POLY — Полиномиальная регрессия', period: 20, onPrice: true, hasPeriod: true, degree: 2, hasDegree: true, atrPeriod: 20, hasAtrPeriod: true, widthK: 2.75, hasWidthK: true, desc: 'МНК-полином степени 1/2/3 по close на последнем баре окна. Mid — значение полинома в конце окна, границы — Mid ± k·ATR, SLOPE — наклон в конце окна, C — коэффициент старшей степени.' },
+  { code: 'POLY', name: 'POLY — Полиномиальная регрессия', period: 20, onPrice: true, hasPeriod: true, degree: 2, hasDegree: true, atrPeriod: 20, hasAtrPeriod: true, widthK: 2.75, hasWidthK: true, desc: 'МНК-полином степени 1/2/3 по close на последнем баре окна. Mid — значение полинома в конце окна, границы — Mid ± k·ATR, SLOPE — средний наклон средней линии за period баров в градусах (-90..90, как у KELTNER), C — коэффициент старшей степени.' },
   { code: 'VWAP', name: 'VWAP — Средневзвешенная по объёму', period: 1, onPrice: true, hasPeriod: false, desc: 'Средняя цена с учётом объёма. Выше VWAP — перевес покупателей, ниже — продавцов; часто используется как ориентир справедливой цены.' },
   { code: 'RSI', name: 'RSI — Индекс относительной силы', period: 14, onPrice: false, hasPeriod: true, desc: 'Импульс в диапазоне 0–100. Обычно выше 70 — перекупленность, ниже 30 — перепроданность; середина диапазона — нейтральная зона.' },
   { code: 'MACD', name: 'MACD — Схождение/расхождение средних', period: 12, onPrice: false, hasPeriod: true, desc: 'Разница быстрых и медленных EMA. Пересечение линии MACD с сигнальной или нулём показывает смену импульса; гистограмма отражает его силу.' },
@@ -2964,8 +2964,10 @@ function atrSeriesSql(candles: PriceCandle[], atrPeriod: number): (number | null
 
 /**
  * POLY: МНК-полином степени 1..3 по close на последнем баре окна.
- * x_j = j − (period−1)/2; Mid — значение полинома в x_end, канал ±widthK·ATR(atrPeriod),
- * SLOPE — производная в x_end, C — коэффициент старшей степени.
+ * x_j = j − (period−1)/2; Mid — значение полинома в x_end, канал ±widthK·ATR(atrPeriod).
+ * SLOPE — наклон средней линии в градусах, как у KELTNER:
+ * atan2(Mid[i]-Mid[i-period], period*ATR[i]) * 180/π, точки только там, где Mid[i-period] уже есть.
+ * C — коэффициент старшей степени.
  */
 export function calcPoly(
   candles: PriceCandle[], degree: number, period: number,
@@ -2998,18 +3000,20 @@ export function calcPoly(
   const atr = atrSeriesSql(candles, ap);
   const powEnd: number[] = [1];
   for (let p = 1; p < m; p++) powEnd.push(powEnd[p - 1] * x[n - 1]);
-  const powEndDeriv: number[] = [];
-  for (let p = 1; p < m; p++) powEndDeriv.push(p * Math.pow(x[n - 1], p - 1));
 
   const rhs = new Array<number>(m).fill(0);
   const coef = new Array<number>(m).fill(0);
-  for (let i = n - 1; i < candles.length; i++) {
+  // Mid начинаем считать с первого бара, где есть и окно, и ATR: тогда для SLOPE
+  // доступно Mid[i - period], как в SQL calc_ind_poly_array.
+  const start = Math.max(n, ap) - 1;
+  const midAt = new Array<number>(candles.length).fill(NaN);
+  for (let i = start; i < candles.length; i++) {
     const a = atr[i];
     if (a == null) continue;
-    const start = i - n + 1;
+    const winStart = i - n + 1;
     for (let p = 0; p < m; p++) {
       let s = 0;
-      for (let j = 0; j < n; j++) s += Math.pow(x[j], p) * candles[start + j].close_price;
+      for (let j = 0; j < n; j++) s += Math.pow(x[j], p) * candles[winStart + j].close_price;
       rhs[p] = s;
     }
     for (let p = 0; p < m; p++) {
@@ -3019,14 +3023,17 @@ export function calcPoly(
     }
     let yHat = 0;
     for (let p = 0; p < m; p++) yHat += coef[p] * powEnd[p];
-    let deriv = 0;
-    for (let p = 1; p < m; p++) deriv += coef[p] * powEndDeriv[p - 1];
+    midAt[i] = yHat;
     const dt = candles[i].dt;
     middle.push({ dt, value: yHat });
     upper.push({ dt, value: yHat + k * a });
     lower.push({ dt, value: yHat - k * a });
-    slope.push({ dt, value: deriv });
     c.push({ dt, value: coef[d] });
+    const j = i - n;
+    if (j >= start && a !== 0) {
+      const deg = Math.atan2(yHat - midAt[j], n * a) * 180 / Math.PI;
+      slope.push({ dt, value: deg });
+    }
   }
   return { middle, upper, lower, slope, c };
 }

@@ -462,6 +462,24 @@ export const INDICATOR_REFERENCES: Record<string, IndicatorReference> = {
     source: 'Полиномиальная регрессия (регрессионный канал).',
   },
 
+  POLY: {
+    summary:
+      'Полиномиальный регрессионный канал — МНК-полином степени 1..3 по close с ATR-каналом и наклоном средней линии в градусах.',
+    formula:
+      'y = a0 + a1*x + ... + ad*x^d  (МНК, x_j = j - (n-1)/2)\nMid = y(x_end)\nUpper/Lower = Mid ± k*ATR(atrPeriod)\nSlope = degrees(atan2(Mid[t]-Mid[t-n], n*ATR[t]))',
+    calculation:
+      'На каждом баре по окну period подбирается полином степени degree (1..3). Середина — значение полинома на последнем баре окна, границы — ±k·ATR. SLOPE — наклон средней линии в градусах, как у KELTNER: сравнивается Mid сейчас и period баров назад, нормировка на period*ATR, диапазон примерно -90..90. C — коэффициент старшей степени.',
+    interpretation:
+      'Mid/Upper/Lower задают канал тренда и волатильности. SLOPE > 0 — средняя растёт, SLOPE < 0 — падает; около нуля — пологий канал. SLOPE удобно использовать как фильтр направления, например входить в long при SLOPE > 0 и закрывать/не держать long при SLOPE < -5.',
+    parameters: [
+      { name: 'degree', description: 'Степень полинома (1, 2 или 3)' },
+      { name: 'period', description: 'Окно регрессии/наклона (типично 20)' },
+      { name: 'atr_period', description: 'Период ATR для ширины канала' },
+      { name: 'width_k', description: 'Множитель ширины канала k·ATR' },
+    ],
+    source: 'Полиномиальная регрессия (МНК) + ATR-канал; наклон SLOPE по аналогии с Keltner Channels.',
+  },
+
   PACC: {
     summary:
       'Ускорение цены (пользовательский индикатор) — вторая разность цены: изменение скорости движения за два бара.',

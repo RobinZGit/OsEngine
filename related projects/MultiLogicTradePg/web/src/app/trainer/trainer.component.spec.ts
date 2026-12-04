@@ -74,9 +74,29 @@ describe('TrainerComponent', () => {
     const lower = p.lower.find(x => x.dt === last)!;
     expect(mid.value).toBeCloseTo(candles[candles.length - 1].close_price, 6);
     expect(c.value).toBeCloseTo(0.5, 6);
-    expect(slope.value).toBeCloseTo(61, 6);
+    expect(Number.isFinite(slope.value)).toBe(true);
+    expect(slope.value).toBeGreaterThan(0);
     expect(upper.value).toBeGreaterThan(mid.value);
     expect(lower.value).toBeLessThan(mid.value);
+  });
+
+  it('calcPoly slope is the Keltner-style angle of the middle line', () => {
+    const candles: PriceCandle[] = Array.from({ length: 80 }, (_, i) => {
+      const close = 100 + i;
+      return {
+        dt: `2026-01-01 00:${String(i).padStart(2, '0')}:00`,
+        open_price: close, high_price: close + 3, low_price: close - 3, close_price: close, volume: 100,
+      };
+    });
+    // ATR(1) = TR = 6 на каждом баре, поэтому наклон считается по чистому ATR.
+    const p = calcPoly(candles, 1, 20, 1, 2.75);
+    const last = candles[candles.length - 1].dt;
+    const slope = p.slope.find(x => x.dt === last)!;
+    // Линейный ряд: Mid(i) - Mid(i-20) = 20; ATR = 6.
+    const expected = Math.atan2(20, 20 * 6) * 180 / Math.PI;
+    expect(slope.value).toBeCloseTo(expected, 6);
+    // Точки SLOPE появляются только когда Mid[i-period] уже посчитан.
+    expect(p.slope.length).toBe(p.middle.length - 20);
   });
 
   it('never falls back to a bare security id as its name', () => {

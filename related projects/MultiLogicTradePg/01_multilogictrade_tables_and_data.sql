@@ -1324,7 +1324,7 @@ JOIN (VALUES
     ('POLY', 'MIDDLE', 'Линия POLY', 'float', FALSE, NULL, 'МНК-полином на последнем баре окна', 1),
     ('POLY', 'UPPER', 'Верхняя граница POLY', 'float', FALSE, NULL, 'mid + width_k·ATR', 2),
     ('POLY', 'LOWER', 'Нижняя граница POLY', 'float', FALSE, NULL, 'mid − width_k·ATR', 3),
-    ('POLY', 'SLOPE', 'Наклон POLY', 'float', FALSE, NULL, 'Мгновенный наклон полинома в конце окна', 4),
+    ('POLY', 'SLOPE', 'Наклон POLY (градусы)', 'float', FALSE, NULL, 'Средний наклон средней линии за period баров в градусах, как у KELTNER', 4),
     ('POLY', 'C', 'Старший коэффициент POLY', 'float', FALSE, NULL, 'Коэффициент при x^degree', 5),
     ('PACC', 'VALUE', 'Ускорение цены', 'float', FALSE, NULL, 'pp * (1;-2;1)', 1),
     ('SOLDIERS', 'VALUE', 'Сигнал солдат', 'float', FALSE, NULL, '+1 бычьи N солдат, −1 медвежьи, 0 нет паттерна', 1),
@@ -1335,6 +1335,14 @@ JOIN (VALUES
 ) AS v(indicator_code, code, name, value_type, is_threshold, threshold_value, description, display_order)
     ON i.code = v.indicator_code
 ON CONFLICT (indicator_id, code) DO NOTHING;
+
+-- Upgrade: POLY SLOPE теперь средний наклон средней линии в градусах (как KELTNER),
+-- а не производная полинома. Обновляем описание и в уже существующих БД.
+UPDATE indicator_value_types vt
+SET name = 'Наклон POLY (градусы)',
+    description = 'Средний наклон средней линии за period баров в градусах, как у KELTNER'
+FROM indicators i
+WHERE vt.indicator_id = i.id AND i.code = 'POLY' AND vt.code = 'SLOPE';
 
 -- ============================================
 -- Таблица: security_indicator_series (серии индикаторов на бумаге)

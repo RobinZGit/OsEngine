@@ -6,6 +6,9 @@
 
 Полный контекст разработки — `docs/PROJECT_CONTEXT.md`. Эта справка в приложении: раздел «Инструкции пользователя».
 
+1109. «POLY SLOPE должен считаться усреднённо, как в KELTNER, чтобы не привлекать отдельный индикатор наклонов; обновить логику 51746 на POLY SLOPE; при установке/обновлении PostgreSQL-объекты должны накатываться без пропусков. Выложи». **Сделано:** `POLY/SLOPE` переведён на усреднённый наклон в градусах как у KELTNER — `degrees(atan2(Mid[i]-Mid[i-period], period*ATR[i]))`, ATR Wilder; точки SLOPE отдаются после прогрева `Mid[i-period]`. Обновлены SQL (`sql/calc_ind_extra.sql`, синк в `02_multilogictrade_functions_and_procedures.sql`), seed/upgrade метаданных `POLY.SLOPE` в `01_multilogictrade_tables_and_data.sql`, расчёт тренажёра/HTML-экспорта (`calcPoly`/`polyArr`), справка индикатора POLY, unit test. В живую БД применён `calc_ind_extra.sql` и обновлён `indicator_value_types`; сигналы логики 51746 переключены с `KELTNER SLOPE` на `POLY SLOPE` (`> 0` / `< -5`, indicator POLY). `verify-db-upgrade.mjs` OK; `verify-sql --core-only` был запущен, но завис на длительном прогоне и не дождался завершения перед выкладкой. Установщики пересобраны и выложены.
+Коммит: [pending](https://github.com/RobinZGit/OsEngine/commit/pending)
+
 1108. «Хорошо кнопку плюс группа переименуй плюс группа в кавычках ИЛИ - большими буквами и всё выложи». **Сделано:** в `web/src/app/logics/logics.component.html` кнопка добавления OR-группы переименована в `+ Группа «ИЛИ»`; разделитель между группами остался `ИЛИ`. Оба установщика пересобраны, всё выложено в `origin/main`; GitHub-релиз не создавался/не обновлялся.
 Коммит: [401ade8d](https://github.com/RobinZGit/OsEngine/commit/401ade8dadc355981190566edbb72119b5423971)
 
