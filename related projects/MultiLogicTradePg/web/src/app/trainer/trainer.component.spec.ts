@@ -84,4 +84,22 @@ describe('TrainerComponent', () => {
     expect(component.securityDisplayName(42)).toBe('SBER');
     expect(component.securityDisplayName(777)).toBe('#777');
   });
+
+  it('downloads the Android APK from assets', async () => {
+    const blob = new Blob(['apk-bytes'], { type: 'application/vnd.android.package-archive' });
+    const fetchSpy = spyOn(window, 'fetch').and.returnValue(
+      Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob) } as any)
+    );
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:trainer-apk');
+    spyOn(URL, 'revokeObjectURL').and.stub();
+    const clickSpy = spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+
+    await component.downloadTrainerApk();
+
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(String(fetchSpy.calls.mostRecent().args[0])).toContain('assets/apk/multilogic-trainer.apk');
+    expect(clickSpy).toHaveBeenCalled();
+    expect(component.apkDownloading).toBeFalse();
+    expect(component.exportStatus).toContain('APK');
+  });
 });

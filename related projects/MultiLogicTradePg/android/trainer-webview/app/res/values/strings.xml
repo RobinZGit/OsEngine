@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MultiLogic Trainer</string>
+    <string name="open_html">Открыть HTML</string>
+    <string name="sleep_blocked">Сон: заблокирован</string>
+    <string name="sleep_allowed">Сон: разрешён</string>
+    <string name="notification_channel_name">Тренажёр</string>
+    <string name="notification_channel_desc">Удержание тренажёра активным</string>
+    <string name="notification_title">Тренажёр активен</string>
+    <string name="notification_text">Foreground-сервис и wake lock удерживают сессию</string>
+</resources>
