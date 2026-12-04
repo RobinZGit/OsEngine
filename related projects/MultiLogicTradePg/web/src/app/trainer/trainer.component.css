@@ -35,6 +35,8 @@
 .btn-report:disabled { opacity: .55; cursor: default; }
 .btn-stats { border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
 .btn-stats:hover:not(:disabled) { background: #ccfbf1; }
+.btn-apk { border-color: #b45309; background: #fffbeb; color: #b45309; }
+.btn-apk:hover:not(:disabled) { background: #fef3c7; }
 .btn-report-sm { height: 30px; padding: 0 10px; font-size: 12px; }
 
 /* setup bar */
@@ -313,6 +315,7 @@
 .export-picker-empty { font-size: 12px; color: #64748b; padding: 6px 0; }
 .export-picker-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex: 0 0 auto; }
 .export-picker-actions-top { justify-content: flex-start; margin-top: 0; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+.export-picker-hint-line { font-size: 11px; line-height: 1.35; color: #92700e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 7px; padding: 6px 8px; margin-bottom: 10px; }
 
 .export-status-line { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: 12px; font-weight: 600; border: 1px solid #bfdbfe; }
 .export-protocol { margin: 8px 0 0; padding: 12px; }

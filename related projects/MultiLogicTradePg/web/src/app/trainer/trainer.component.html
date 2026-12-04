@@ -53,9 +53,11 @@
                 <div class="export-picker-title">Бумаги для экспорта</div>
                 <div class="export-picker-actions export-picker-actions-top">
                   <button type="button" class="btn-report" (click)="exportTrainerHtml()" [disabled]="exporting || exportSelectedIds.size === 0">Скачать HTML</button>
+                  <button type="button" class="btn-report btn-apk" (click)="downloadTrainerApk()" [disabled]="apkDownloading" title="APK-оболочка WebView с foreground-сервисом и wake lock: откройте в ней скачанный HTML">{{ apkDownloading ? 'APK…' : 'Скачать APK для Android' }}</button>
                   <button type="button" class="btn-report" (click)="toggleExportSelectAll()">{{ exportAllSelected() ? 'Отменить выбор' : 'Выбрать все' }}</button>
                   <button type="button" class="btn-report" (click)="exportPickerOpen=false">Отмена</button>
                 </div>
+                <div class="export-picker-hint-line">APK — мобильная оболочка для экспортированного HTML: WebView + foreground-сервис + wake lock, экран и процесс не засыпают во время тренировки.</div>
                 <div class="export-picker-list">
                   @for (s of exportSecurityOptions(); track s.id) {
                     <label class="export-picker-item">

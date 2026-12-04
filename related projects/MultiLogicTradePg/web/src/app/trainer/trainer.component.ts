@@ -292,6 +292,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
   exporting = false;
   exportStatus = '';
   exportProgress = 0;
+  apkDownloading = false;
   exportPickerOpen = false;
   exportSelectedIds = new Set<number>();
   exportAllSecurities: SecurityRow[] | null = null;
@@ -2541,6 +2542,38 @@ export class TrainerComponent implements OnInit, OnDestroy {
       this.throwIfExportCancelled();
       await this.guardExport(new Promise<void>(r => setTimeout(r, Math.min(step, remaining))));
       remaining -= step;
+    }
+  }
+
+  /**
+   * Скачивает APK-оболочку для Android (WebView + foreground-сервис + wake lock).
+   * Сам HTML-файл экспортируется отдельно кнопкой «Скачать HTML»: APK его открывает.
+   */
+  async downloadTrainerApk(): Promise<void> {
+    if (this.apkDownloading) return;
+    this.apkDownloading = true;
+    this.loadingError = null;
+    this.cdr.markForCheck();
+    try {
+      const url = new URL('assets/apk/multilogic-trainer.apk', document.baseURI).toString();
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = 'MultiLogicTrainer.apk';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+      this.exportStatus = 'APK для Android скачан';
+    } catch (err) {
+      console.error('Trainer APK download error', err);
+      this.loadingError = 'Не удалось скачать APK для Android';
+    } finally {
+      this.apkDownloading = false;
+      this.cdr.markForCheck();
     }
   }
 

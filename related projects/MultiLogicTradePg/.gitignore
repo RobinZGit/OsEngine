@@ -20,5 +20,8 @@ api/server.js.pre-routes-bak
 # Angular / IDE
 web/.angular/
 
+# Временная подпись APK (создаётся apksigner при пересборке)
+*.apk.idsig
+
 # Локальная установочная копия (C:\Program Files\MultiLogicTradePg)
 MultiLogicTradePg/
