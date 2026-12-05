@@ -6094,6 +6094,7 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -16792,7 +16793,7 @@ BEGIN
 
         -- Бумаги: акции/ETF с недавними ценами, только те, где есть свежие цены.
         FOR v_sec IN
-            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), NULLIF(btrim(s.code),''), 'security#'||s.id::text) AS security_name
+            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), 'security#'||s.id::text) AS security_name
             FROM securities s
             WHERE EXISTS (
                 SELECT 1 FROM prices p
@@ -26537,6 +26538,7 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
 
 
 
