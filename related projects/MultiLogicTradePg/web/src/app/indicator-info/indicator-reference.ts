@@ -479,6 +479,23 @@ export const INDICATOR_REFERENCES: Record<string, IndicatorReference> = {
     ],
     source: 'Полиномиальная регрессия (МНК) + ATR-канал; наклон SLOPE по аналогии с Keltner Channels.',
   },
+  TRIG: {
+    summary:
+      'Тригонометрический (Фурье/гармонический) регрессионный канал — усечённый ряд Фурье по close в окне lookback, с ATR-каналом и SLOPE в градусах как у KELTNER/POLY.',
+    formula:
+      'y(j) = a0 + Σ[ak*cos(2π*k*j/n) + bk*sin(2π*k*j/n)], k=1..degree\nMid = y(n-1)\nUpper/Lower = Mid ± width_k*ATR(atrPeriod)\nSlope = degrees(atan2(Mid[t]-Mid[t-n], n*ATR[t]))',
+    calculation:
+      'На каждом баре по окну period считаются коэффициенты Фурье (degree гармоник, 1..5). Mid — значение усечённого ряда в конце окна, границы — ±k*ATR(Wilder). SLOPE — угол линии Mid сейчас vs period баров назад в градусах (-90..90), нормированный на ATR как у KELTNER/POLY. C — амплитуда последней гармоники.',
+    interpretation:
+      'Mid/Upper/Lower показывают канал и волатильность. SLOPE > 0 — средний подъём, SLOPE < 0 — снижение; фильтр 0/-5 можно использовать как для POLY. Большая degree точнее повторяет форму окна, но может переобучаться на шум.',
+    parameters: [
+      { name: 'degree', description: 'Число гармоник (1..5)' },
+      { name: 'period', description: 'Окно аппроксимации/lookback' },
+      { name: 'atr_period', description: 'Период ATR для ширины канала' },
+      { name: 'width_k', description: 'Множитель ширины канала k*ATR' },
+    ],
+    source: 'Truncated Fourier series regression + ATR channel; SLOPE by KELTNER/POLY convention.',
+  },
 
   PACC: {
     summary:

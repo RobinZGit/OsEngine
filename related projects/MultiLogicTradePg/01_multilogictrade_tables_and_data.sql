@@ -928,6 +928,7 @@ INSERT INTO indicators (code, name, description, category) VALUES
     ('LINREG', 'Linear Regression Channel', 'Канал линейной регрессии (mid ± Dev·σ остатков)', 'trend'),
     ('SQUARE', 'Quadratic Regression Channel', 'Квадратичный канал (b+a·x+c·x²; mid ± Dev·σ остатков)', 'trend'),
     ('POLY', 'Polynomial Regression Channel', 'Полиномиальный МНК-канал (степень 1/2/3; mid ± width_k·ATR)', 'trend'),
+    ('TRIG', 'Trigonometric (Fourier) Regression Channel', 'Trigonometric (truncated Fourier series) price approximation; degree=1..5 harmonics; mid +/- width_k*ATR; SLOPE degrees like KELTNER/POLY', 'trend'),
     ('SOLDIERS', 'N Soldiers', 'Солдаты: N последовательных бычьих/медвежьих свечей; +1/−1/0', 'trend')
 ON CONFLICT (code) DO NOTHING;
 
@@ -981,6 +982,10 @@ INSERT INTO indicator_param_bounds (indicator_code, param_key, strict_value, loo
     ('POLY', 'lookback', 100, 10, TRUE),
     ('POLY', 'atr_period', 50, 5, TRUE),
     ('POLY', 'width_k', 4, 1, FALSE),
+    ('TRIG', 'degree', 3, 1, TRUE),
+    ('TRIG', 'lookback', 100, 10, TRUE),
+    ('TRIG', 'atr_period', 50, 5, TRUE),
+    ('TRIG', 'width_k', 4, 1, FALSE),
     ('DONCHIAN', 'period', 100, 10, TRUE),
     ('KELTNER', 'period', 100, 10, TRUE),
     ('KELTNER', 'multiplier', 4, 1, FALSE),
@@ -1005,6 +1010,7 @@ FROM (VALUES
     ('LINREG','period',20), ('LINREG','std_dev',2),
     ('SQUARE','period',20), ('SQUARE','std_dev',2),
     ('POLY','degree',2), ('POLY','lookback',20), ('POLY','atr_period',20), ('POLY','width_k',2.75),
+    ('TRIG','degree',2), ('TRIG','lookback',20), ('TRIG','atr_period',20), ('TRIG','width_k',2.0),
     ('DONCHIAN','period',20), ('SOLDIERS','period',3), ('KELTNER','period',20),
     ('PSAR','step',0.02), ('PSAR','max',0.2)
 ) AS v(code, key, def)
@@ -1326,6 +1332,11 @@ JOIN (VALUES
     ('POLY', 'LOWER', 'Нижняя граница POLY', 'float', FALSE, NULL, 'mid − width_k·ATR', 3),
     ('POLY', 'SLOPE', 'Наклон POLY (градусы)', 'float', FALSE, NULL, 'Средний наклон средней линии за period баров в градусах, как у KELTNER', 4),
     ('POLY', 'C', 'Старший коэффициент POLY', 'float', FALSE, NULL, 'Коэффициент при x^degree', 5),
+    ('TRIG', 'MIDDLE', 'Линия TRIG', 'float', FALSE, NULL, 'МНК-полином на последнем баре окна', 1),
+    ('TRIG', 'UPPER', 'Верхняя граница TRIG', 'float', FALSE, NULL, 'mid + width_k·ATR', 2),
+    ('TRIG', 'LOWER', 'Нижняя граница TRIG', 'float', FALSE, NULL, 'mid − width_k·ATR', 3),
+    ('TRIG', 'SLOPE', 'Наклон TRIG (градусы)', 'float', FALSE, NULL, 'Средний наклон средней линии за period баров в градусах, как у KELTNER', 4),
+    ('TRIG', 'C', 'Старший коэффициент TRIG', 'float', FALSE, NULL, 'Коэффициент при x^degree', 5),
     ('PACC', 'VALUE', 'Ускорение цены', 'float', FALSE, NULL, 'pp * (1;-2;1)', 1),
     ('SOLDIERS', 'VALUE', 'Сигнал солдат', 'float', FALSE, NULL, '+1 бычьи N солдат, −1 медвежьи, 0 нет паттерна', 1),
     ('SMAT3', 'VALUE', 'SMA³ свёртка', 'float', FALSE, NULL, 'sma(period=20,series=VALUE)*3', 1),
