@@ -81,6 +81,9 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
 
   /** Режим отображения цены: свечи или линия по Close (#835). */
   viewMode: 'candles' | 'line' = 'candles';
+  /** Режим тренажёра: горизонтальный drag двигает воспроизведение по свечам. */
+  @Input() scrubMode = false;
+  @Output() scrubBy = new EventEmitter<number>();
   /** Направление графика: false = новые справа, true = новые слева. */
   chartReversed = false;
 
@@ -580,6 +583,13 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
 
     const delta = event.clientX - this.dragStartX;
     const shift = Math.round(-delta / this.candleWidth);
+    if (this.scrubMode) {
+      if (shift !== 0) {
+        this.dragStartX = event.clientX;
+        this.scrubBy.emit(shift);
+      }
+      return;
+    }
     const maxStart = Math.max(0, this.candles.length - this.viewCount());
     this.viewStart = Math.min(maxStart, Math.max(0, this.dragStartView + shift));
 
@@ -591,7 +601,7 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
 
   onPointerUp(event: PointerEvent): void {
-    const moved = this.dragging && this.viewStart !== this.dragStartView;
+    const moved = this.dragging && (this.scrubMode ? Math.abs(event.clientX - this.dragStartX) > 2 : (this.viewStart !== this.dragStartView));
     const panMs = this.panStartedAt > 0 ? Math.round(performance.now() - this.panStartedAt) : 0;
     this.dragging = false;
     try {
