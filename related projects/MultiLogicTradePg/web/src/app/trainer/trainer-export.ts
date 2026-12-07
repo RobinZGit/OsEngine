@@ -59,11 +59,12 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 <title>Тренажёр — ${title}${data.securities.length>1 ? ' (+'+(data.securities.length-1)+')' : ''}</title>
 <style>
 :root{--bg:#f1f5f9;--card:#fff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--purple:#7c3aed}
-*{box-sizing:border-box} body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
-.page{padding:10px;max-width:1400px;margin:0 auto}
+*{box-sizing:border-box} html,body{height:100%;margin:0} body{font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+.page{padding:4px;max-width:none;margin:0;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px}
-.top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap}
-.title{margin:0;font-size:26px;font-weight:800;line-height:1}.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.top{display:none}
+.title{display:none}.sub{display:none}
+.header{display:none}
 .head-pnl{display:inline-flex;align-items:baseline;gap:4px;padding:4px 10px;border-radius:8px;background:#f8fafc;border:1px solid var(--border);font-variant-numeric:tabular-nums}
 .head-pnl .val{font-size:22px;font-weight:900;line-height:1}.head-pnl .pct{font-size:14px;font-weight:800}
 .head-pnl .val.pos,.head-pnl .pct.pos{color:#00c853}.head-pnl .val.neg,.head-pnl .pct.neg{color:#ff1744}
@@ -105,7 +106,8 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .head-pnl.signal-close-text.signal-close-tp{color:#166534;background:rgba(22,163,74,.14);border-color:rgba(22,163,74,.35)}
 .head-pnl.signal-close-text.signal-close-sl{color:#991b1b;background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.32)}
 .head-pnl.signal-close-text .val{font-size:14px;font-weight:900}
-.chart-wrap{height:52vh;min-height:260px;padding:8px 10px}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
+.chart-card{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
 .meta{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid #f1f5f9;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .chart-meta-bar{position:relative;transition:background-color .25s ease,color .25s ease,border-color .25s ease}
 .chart-meta-bar span,.chart-meta-bar b{color:inherit}
@@ -114,6 +116,62 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .candle-time-badge:empty{display:none}
 .ind-topbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9;background:#f8fafc}
 .ind-topbar-label{font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.ml-menu-toggle{position:absolute;top:8px;right:8px;z-index:20;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.12)}
+.ml-menu{position:absolute;top:48px;right:8px;z-index:30;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 18px 40px rgba(15,23,42,.2);padding:10px;display:none}
+.ml-menu.open{display:block}
+.ml-menu-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.ml-menu-head strong{font-size:14px;color:#0f172a}
+.ml-menu-btn{height:34px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;padding:0 10px;font-size:12px;font-weight:700;cursor:pointer}
+.ml-menu-btn.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+.ml-menu-section{margin-top:10px;padding-top:10px;border-top:1px solid #eef2f7}
+.ml-menu-title{font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase;margin-bottom:6px}
+.ml-menu-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ml-menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ml-menu-field{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#64748b}
+.ml-menu-field input{height:32px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;font-size:13px;color:#0f172a}
+.ml-menu-note{font-size:12px;color:#64748b;margin-top:4px}
+.ml-widget{position:absolute;z-index:12;min-width:112px;max-width:240px;padding:6px 10px;border:1px solid rgba(148,163,184,.55);border-radius:10px;background:rgba(255,255,255,.92);box-shadow:0 6px 16px rgba(15,23,42,.12);cursor:grab;user-select:none;touch-action:none}
+.ml-widget:active{cursor:grabbing}
+.ml-widget-label{display:block;font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;line-height:1.1}
+.ml-widget-value{display:block;margin-top:2px;font-size:18px;font-weight:900;color:#0f172a;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ml-widget-sub{display:block;margin-top:2px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left}
+.ml-chart-area{position:relative}
+.ml-speedbar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid #e2e8f0;background:#f8fafc}
+.ml-speed{display:flex;align-items:center;gap:8px;min-width:180px;max-width:320px;flex:1 1 220px}
+.ml-speed-label{font-size:11px;font-weight:800;color:#334155;min-width:44px;white-space:nowrap}
+.ml-speed input[type=range]{width:100%;accent-color:#2563eb}
+.ml-start-btn{height:34px;min-width:128px;padding:0 14px;border:1px solid #2563eb;border-radius:10px;background:#2563eb;color:#fff;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 4px 10px rgba(37,99,235,.22)}
+.ml-start-btn.playing{background:#eab308;border-color:#ca8a04;color:#422006;box-shadow:0 4px 10px rgba(234,179,8,.22)}
+.ml-start-btn.paused{background:#16a34a;border-color:#15803d;box-shadow:0 4px 10px rgba(22,163,74,.22)}
+.ml-start-btn:disabled{opacity:.45;cursor:default}
+.ml-timebar-info{font-size:12px;color:#475569;font-weight:700;margin-left:auto;white-space:nowrap}
+.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,28%) minmax(0,1fr) 84px;gap:8px;align-items:stretch;padding:8px 10px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:168px}
+.ml-side{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(56px,1fr));gap:6px;align-items:stretch}
+.ml-lev{min-width:0;min-height:56px;padding:0;border:1px solid transparent;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center}
+.ml-lev:disabled{opacity:.45;cursor:default}
+.ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+.ml-lev-buy{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+.ml-main{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ml-big{min-width:0;min-height:124px;border:none;border-radius:14px;padding:10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-family:inherit;color:#fff;font-weight:900}
+.ml-big:disabled{opacity:.45;cursor:default}
+.ml-big .main{font-size:24px;line-height:1}
+.ml-big .sub{font-size:11px;opacity:.92;line-height:1.15;text-align:center}
+.ml-big-sell{background:linear-gradient(180deg,#ef4444 0%,#b91c1c 100%)}
+.ml-big-buy{background:linear-gradient(180deg,#22c55e 0%,#15803d 100%)}
+.ml-close-all-wrap{display:flex;align-items:stretch;justify-content:stretch}
+.ml-close-all{width:100%;min-height:124px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#334155;font-size:12px;font-weight:800;cursor:pointer;padding:8px}
+.ml-close-all:hover{background:#f8fafc}
+.ml-picker{position:absolute;z-index:25;min-width:180px;max-width:280px;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 30px rgba(15,23,42,.18);padding:6px;display:none}
+.ml-picker.open{display:block}
+.ml-picker button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 8px;border-radius:8px;font-size:13px;color:#0f172a;cursor:pointer}
+.ml-picker button:hover{background:#f1f5f9}
+.ml-picker button.active{background:#dbeafe;color:#1d4ed8;font-weight:700}
+.ind-wrap{display:none;border-top:1px solid #f1f5f9;background:#fff}
+.ind-wrap.open{display:block}
+.ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
+@media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;grid-template-areas:"main main" "sell buy" "close close";min-height:auto}.ml-main{grid-area:main}.ml-side-sell{grid-area:sell}.ml-side-buy{grid-area:buy}.ml-close-all-wrap{grid-area:close}.ml-close-all{min-height:44px}.ml-big{min-height:96px}}
+@media (max-width:700px){.ml-side{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(44px,1fr))}.ml-widget-value{font-size:16px}.ml-speedbar{flex-wrap:wrap}.ml-timebar-info{margin-left:0}.ml-lev{min-height:44px;font-size:14px}}
 .ind-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9}
 .ind-bar select,.ind-bar input{height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:0 6px;font-size:12px}
 .ind-bar input[type=number]{width:72px}
@@ -129,49 +187,85 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 
 @media(max-width:900px){.chart-wrap{height:46vh;min-height:240px}.tca{min-width:92px}.info{min-width:130px}.bar{max-width:100%}}
 @keyframes btnFlash3{0%,100%{filter:brightness(1);box-shadow:none}16.6%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}33.3%{filter:brightness(1);box-shadow:none}50%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}66.6%{filter:brightness(1);box-shadow:none}83.3%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}} .btn-flash-3{animation:btnFlash3 1.2s ease-in-out 1;}
+.btn-flash-once{animation:btnFlashOnce .26s ease-out 1;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px rgba(250,204,21,.75)!important;filter:brightness(1.2) saturate(1.1)}
+@keyframes btnFlashOnce{0%{transform:scale(1);filter:brightness(1)}35%{transform:scale(.985);filter:brightness(1.35)}100%{transform:scale(1);filter:brightness(1)}}
 </style>
 </head>
 <body>
 <div class="page" id="page">
-  <div class="top">
-    <div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 class="title">Тренажёр</h1><div class="head-pnl" id="headPnlWrap"><span class="val flat" id="lastPnl">—</span><span class="pct" id="lastPnlPct"></span><span class="head-price">Цена: <span id="curPrice">—</span></span></div></div>
-      <div class="sub" id="subTitle"></div>
-      <div class="bar">
-    <label class="field" id="secField"><span>Бумага</span><select id="secSel" onchange="changeSec(+this.value)"></select></label>
-    <div class="field" id="secNameField" style="display:none"><span>Бумага</span><div id="secNameText" style="height:30px;display:flex;align-items:center;padding:0 2px;font-size:13px;font-weight:700;color:var(--text)"></div></div>
-    <label class="field"><span>Таймфрейм</span><select id="tfSel" onchange="changeTf(+this.value)"></select></label>
-    <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-end">
-      <label class="field"><span>Скорость</span><div class="speed"><select id="speedSel" onchange="setSpeed(+this.value)"></select><div class="sbtns"><button class="sbtn" onclick="speedUp()">+</button><button class="sbtn" onclick="speedDown()">−</button></div></div></label>
 
-      <label class="field"><span>&nbsp;</span><button class="btn" id="dirBtn" onclick="toggleDirection()" title="Переключить направление графика" style="min-width:36px;font-size:16px;line-height:1;padding:0 10px">⇄</button></label>
+<div class="card chart-card">
+  <div class="ml-chart-area chart-wrap" id="chartArea" style="position:relative">
+    <button class="ml-menu-toggle" onclick="toggleMenu()" title="Меню">⋮</button>
+    <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:12px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
+      <span class="ml-widget-label">Итоговый финрез</span>
+      <span class="ml-widget-value flat" id="gTotal">0.00</span>
+      <span class="ml-widget-sub" id="gTotalPct"></span>
     </div>
-  </div>
+    <div class="ml-widget ml-widget-annual" id="widgetAnnual" style="left:12px;top:84px" onpointerdown="startWidgetDrag(event,'widgetAnnual')">
+      <span class="ml-widget-label">% годовых</span>
+      <span class="ml-widget-value flat" id="annualWidget">—</span>
+      <span class="ml-widget-sub" id="holdWidget">Удерж.: —</span>
     </div>
-    <div class="card total"><div class="lbl">Итоговый финрез</div><div class="val flat" id="gTotal">0.00</div><div class="meta" id="gTotalPct"></div></div>
-  </div>
-  <div class="card">
-    <div class="actions">
-      <button class="tca buy" id="buyBtn" onclick="buy()"><span class="main">КУПИТЬ</span><span class="sub" id="buySub">ЛОНГ</span></button>
-      <button class="tca sell" id="sellBtn" onclick="sell()"><span class="main">ПРОДАТЬ</span><span class="sub" id="sellSub">ШОРТ</span></button>
-      <div class="signal-toggles">
-        <div class="signal-toggle-item">
-          <button class="signal-toggle-btn signal-toggle-tp" id="signalTpBtn" onclick="toggleSignalAuto('tp')" title="Авто тейк-профит"><span class="signal-toggle-check" id="signalTpCheck">☐</span><span class="signal-toggle-label">TP</span></button>
-          <input class="signal-toggle-pct" id="signalTpPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalTpPct ?? 0.4))}" onchange="state.signalTpPct=Math.max(0,+this.value||0);render()" title="Сигнальный тейк-профит, %" />
+    <button class="ml-widget ml-widget-btn" id="widgetPaper" style="left:190px;top:10px" onpointerdown="startWidgetDrag(event,'widgetPaper')" onclick="onWidgetClick(event,'paper')">
+      <span class="ml-widget-label">Бумага</span>
+      <span class="ml-widget-value" id="widgetPaperValue">—</span>
+      <span class="ml-widget-sub">нажмите для выбора</span>
+    </button>
+    <button class="ml-widget ml-widget-btn" id="widgetTf" style="left:190px;top:84px" onpointerdown="startWidgetDrag(event,'widgetTf')" onclick="onWidgetClick(event,'tf')">
+      <span class="ml-widget-label">Таймфрейм</span>
+      <span class="ml-widget-value" id="widgetTfValue">—</span>
+      <span class="ml-widget-sub">нажмите для выбора</span>
+    </button>
+    <div class="ml-picker" id="paperPicker"></div>
+    <div class="ml-picker" id="tfPicker"></div>
+    <div class="ml-menu" id="mlMenu">
+      <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
+      <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
+      <div class="ml-menu-section">
+        <div class="ml-menu-title">Индикаторы / сделки</div>
+        <div class="ml-menu-row"><button class="ml-menu-btn" id="indToggleBtn" onclick="toggleIndPanel()">Показать индикаторы</button></div>
+        <div class="ml-menu-note" id="menuPosInfo">Позиция: нет</div>
+        <div class="ml-menu-note" id="menuTradeInfo">Финрез последней: —</div>
+      </div>
+      <div class="ml-menu-section">
+        <div class="ml-menu-title">Сигналы</div>
+        <div class="ml-menu-row" style="margin-bottom:8px">
+          <button class="ml-menu-btn" id="signalTpBtn" onclick="toggleSignalAuto('tp')"><span id="signalTpCheck">☐</span> TP авто</button>
+          <input id="signalTpPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalTpPct ?? 0.4))}" onchange="state.signalTpPct=Math.max(0,+this.value||0);render()" style="width:84px;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="TP, %" />
         </div>
-        <div class="signal-toggle-item">
-          <button class="signal-toggle-btn signal-toggle-sl" id="signalSlBtn" onclick="toggleSignalAuto('sl')" title="Авто стоп-лосс"><span class="signal-toggle-check" id="signalSlCheck">☐</span><span class="signal-toggle-label">SL</span></button>
-          <input class="signal-toggle-pct" id="signalSlPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalSlPct ?? 0.2))}" onchange="state.signalSlPct=Math.max(0,+this.value||0);render()" title="Сигнальный стоп-лосс, %" />
+        <div class="ml-menu-row">
+          <button class="ml-menu-btn" id="signalSlBtn" onclick="toggleSignalAuto('sl')"><span id="signalSlCheck">☐</span> SL авто</button>
+          <input id="signalSlPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalSlPct ?? 0.2))}" onchange="state.signalSlPct=Math.max(0,+this.value||0);render()" style="width:84px;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="SL, %" />
         </div>
       </div>
-      <button class="tca start" id="startBtn" onclick="startPause()"><span class="main" id="startMain">Начать</span><span class="sub" id="startSub">пауза</span></button>
-      <button class="tca reset" id="resetBtn" onclick="resetBlock()" disabled><span class="main">СНАЧАЛА</span><span class="sub">сброс</span></button>
-      <div class="info"><div class="lbl">Итоговый финрез</div><div><span class="val flat" id="totalPnl">—</span><span class="pct" id="totalPnlPct"></span></div><div class="annual flat" id="annualRow">Годовых: —</div></div>
-      <div class="info"><div class="lbl">Время удержания</div><div class="val flat" id="holdVal">—</div><div class="hold" id="avgHold">Ср.: —</div></div>
+      <div class="ml-menu-section">
+        <div class="ml-menu-title">Параметры</div>
+        <div class="ml-menu-grid">
+          <label class="ml-menu-field"><span>Комиссия, %</span><input id="commInp" type="number" step="0.01" min="0" value="${data.defaults.commissionPct}" onchange="state.commissionPct=+this.value||0;render()" /></label>
+          <label class="ml-menu-field"><span>Задержка, с</span><input id="delayInp" type="number" step="1" min="0" value="${data.defaults.executionDelaySec}" onchange="state.delaySec=Math.max(0,+this.value||0);render()" /></label>
+        </div>
+      </div>
+      <div class="ml-menu-section">
+        <div class="ml-menu-title">Вид</div>
+        <div class="ml-menu-row"><button class="ml-menu-btn" id="dirBtn" onclick="toggleDirection()">⇄ Направление графика</button></div>
+      </div>
     </div>
-    <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
-    <div class="chart-wrap"><canvas id="chart"></canvas></div>
-        <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span class="chart-time-center"><span id="candleTimeBadge" class="candle-time-badge"></span></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span></div>
+    <canvas id="chart"></canvas>
+  </div>
+  <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
+  <div id="noDataWarn" class="meta" style="display:none;color:#991b1b;background:#fef2f2"></div>
+  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span class="chart-time-center"><span id="candleTimeBadge" class="candle-time-badge"></span></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span></div>
+  <div class="ml-speedbar" id="speedBar">
+    <div class="ml-speed">
+      <span class="ml-speed-label" id="speedLabel">1с</span>
+      <input id="speedRange" type="range" min="0" max="0" value="0" oninput="onSpeedRange(+this.value)" />
+    </div>
+    <button class="ml-start-btn" id="startBtn" onclick="startPause()">Старт</button>
+    <div class="ml-timebar-info"><span id="simInfo">Сим.: 0м</span> · <span id="posInfoTop">Позиция: нет</span></div>
+  </div>
+  <div class="ind-wrap" id="indWrap">
+    <div class="ind-wrap-head"><span>Индикаторы</span></div>
     <div class="ind-bar">
       <span style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap">Индикаторы</span>
       <div class="ind-chips" id="indChips"></div>
@@ -184,6 +278,15 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <button class="btn" onclick="addIndicator()">Добавить</button>
     </div>
   </div>
+  <div class="ml-bottom">
+    <div class="ml-side ml-side-sell" id="sellLev"></div>
+    <div class="ml-main">
+      <button class="ml-big ml-big-sell" id="sellBtn" onclick="sell()"><span class="main" id="sellMain">ПРОДАТЬ</span><span class="sub" id="sellSub">1x · 10% депозита</span></button>
+      <button class="ml-big ml-big-buy" id="buyBtn" onclick="buy()"><span class="main" id="buyMain">КУПИТЬ</span><span class="sub" id="buySub">1x · 10% депозита</span></button>
+    </div>
+    <div class="ml-side ml-side-buy" id="buyLev"></div>
+    <div class="ml-close-all-wrap"><button class="ml-close-all" id="closeAllBtn" onclick="closeAllPositions()" title="Закрыть все позиции">✕ Закр. все</button></div>
+  </div>
 </div>
 <script>
 const DATA = ${json};
@@ -193,6 +296,11 @@ const state={
   secId: DATA.defaultSecurityId || (DATA.securities[0]&&DATA.securities[0].id),
   tfId: null,
   speedMs: DATA.defaults.speedMs||1000,
+  speedIdx: 0,
+  menuOpen: false,
+  indOpen: false,
+  paperPickerOpen: false,
+  tfPickerOpen: false,
   commissionPct: +DATA.defaults.commissionPct||0.03,
   delaySec: Math.max(0,+DATA.defaults.executionDelaySec||0),
   depositFraction: (+DATA.defaults.depositFraction > 0 ? +DATA.defaults.depositFraction : 0.1),
@@ -212,7 +320,18 @@ const state={
   reversed: false,
   signalCloseFlash: null,
 };
+const LEV_SELL = [10,9,8,7,6,5,4,3,2,1];
+const LEV_BUY  = [1,2,3,4,5,6,7,8,9,10];
+const MOBILE_LAYOUT_KEY = 'ml-trainer-export-layout-v1';
+let widgetDrag = null;
+let suppressWidgetClick = false;
 function secData(){ return DATA.securities.find(s=>String(s.id)===String(state.secId)) || DATA.securities[0] || null; }
+function secName(){ const s=secData(); return s ? (s.name||('Sec '+s.id)) : '—'; }
+function tfLabel(){ const t=tfData(); return t ? (t.tf||('TF '+t.id)) : '—'; }
+function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number.isFinite(f)||f<=0) return 0.1; return Math.min(1,f); }
+function leveragedFraction(lev){ return Math.min(1, normalizedDepositFraction() * Math.max(1,+lev||1)); }
+function leverageTitle(lev){ const pct=leveragedFraction(lev)*100; return lev+'x · '+(pct%1===0?pct.toFixed(0):pct.toFixed(1))+'% депозита'; }
+function canTradeNow(){ return state.started && !state.pending && curPrice()!=null && !state.finished; }
 function tfData(){ const sec=secData(); return sec ? (sec.byTf[String(state.tfId)] || null) : null; }
 function candles(){ const t=tfData(); return t?t.candles:[]; }
 function curC(){ const c=candles(); return c[state.visibleCount-1]||null; }
@@ -220,6 +339,7 @@ function curPrice(){ const c=curC(); return c?+c[4]:null; }
 function curDt(){ const c=curC(); return c?c[0]:null; }
 function fmtMoney(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2); }
 function fmtPct(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2)+'%'; }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmtPrice(v){ const n=+v; if(!Number.isFinite(n)) return '-'; return n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:6}); }
 function candleTimeOfDayStyle(hour){
   const keys=[[0,15,35,71],[4,22,51,95],[5.5,70,110,170],[7,255,214,102],[12,255,247,178],[17,255,214,102],[19,70,110,170],[21,22,51,95],[24,15,35,71]];
@@ -265,6 +385,21 @@ function simElapsedStr(){
   return fmtHold(ms, NaN);
 }
 function pnlClass(v){ return v>0?'pos':v<0?'neg':'flat'; }
+function pnlWidgetScale(value, mode){
+  const abs = Math.abs(Number(value));
+  if(!Number.isFinite(abs) || abs<=0) return 1;
+  const ref = mode==='pct' ? 30 : Math.max(1, (+DATA.deposit||100000) * 0.2);
+  const t = Math.max(0, Math.min(1, abs / ref));
+  return 1 + t * 0.5;
+}
+function applyPnlWidgetStyle(el, value, mode){
+  if(!el) return;
+  const s = pnlWidgetScale(value, mode);
+  el.style.fontSize = (18*s).toFixed(0)+'px';
+  el.style.paddingTop = (2 + (s-1)*8).toFixed(0)+'px';
+  el.style.paddingBottom = (2 + (s-1)*8).toFixed(0)+'px';
+  el.style.lineHeight = '1.05';
+}
 function dtMs(dt){ const t=Date.parse(String(dt).replace(' ','T')); return Number.isFinite(t)?t:NaN; }
 function depositBase(){ const b=Number(state.nominalDeposit); return Number.isFinite(b)&&b>0?b:1000000; }
 function commission(price,qty){ return price*qty*(Math.max(0,state.commissionPct)/100); }
@@ -411,40 +546,197 @@ function removeIndicator(uid){
   rebuildIndicators(); render();
 }
 
+function toggleMenu(force){
+  state.menuOpen = typeof force === 'boolean' ? force : !state.menuOpen;
+  const m=document.getElementById('mlMenu'); if(m) m.classList.toggle('open', !!state.menuOpen);
+}
+function toggleIndPanel(){
+  state.indOpen = !state.indOpen;
+  const w=document.getElementById('indWrap'); if(w) w.classList.toggle('open', !!state.indOpen);
+  const b=document.getElementById('indToggleBtn'); if(b) b.textContent = state.indOpen ? 'Скрыть индикаторы' : 'Показать индикаторы';
+}
+function closePickers(){ state.paperPickerOpen=false; state.tfPickerOpen=false; syncPickers(); }
+function syncPickers(){
+  const pp=document.getElementById('paperPicker');
+  const tp=document.getElementById('tfPicker');
+  const pv=document.getElementById('widgetPaperValue');
+  const tv=document.getElementById('widgetTfValue');
+  if(pv) pv.textContent = secName();
+  if(tv) tv.textContent = tfLabel();
+  if(pp){
+    pp.classList.toggle('open', !!state.paperPickerOpen);
+    const list = Array.isArray(DATA.securities) ? DATA.securities : [];
+    pp.innerHTML = list.length ? list.map(sec => '<button type="button" class="'+(String(sec.id)===String(state.secId)?'active':'')+'" onclick="changeSec('+sec.id+')">'+esc(sec.name||('Sec '+sec.id))+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет бумаг в экспорте</div>';
+    positionPicker(pp, document.getElementById('widgetPaper'));
+  }
+  if(tp){
+    const sec=secData();
+    const tfs = sec && Array.isArray(sec.timeframes) ? sec.timeframes.slice().sort((a,b)=>a.sec-b.sec) : [];
+    tp.classList.toggle('open', !!state.tfPickerOpen);
+    tp.innerHTML = tfs.length ? tfs.map(tf => '<button type="button" class="'+(String(tf.id)===String(state.tfId)?'active':'')+'" onclick="changeTf('+tf.id+')">'+esc(tf.tf||('TF '+tf.id))+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет таймфреймов</div>';
+    positionPicker(tp, document.getElementById('widgetTf'));
+  }
+}
+function positionPicker(picker, anchor){
+  if(!picker || !anchor) return;
+  const area=document.getElementById('chartArea'); if(!area) return;
+  const ar=area.getBoundingClientRect(); const r=anchor.getBoundingClientRect();
+  picker.style.left = Math.max(8, r.left-ar.left) + 'px';
+  picker.style.top = Math.max(8, r.bottom-ar.top + 6) + 'px';
+}
+function onWidgetClick(ev, kind){
+  if(suppressWidgetClick){ ev.preventDefault(); ev.stopPropagation(); return; }
+  if(kind==='paper'){ state.paperPickerOpen=!state.paperPickerOpen; state.tfPickerOpen=false; }
+  if(kind==='tf'){ state.tfPickerOpen=!state.tfPickerOpen; state.paperPickerOpen=false; }
+  syncPickers();
+}
+function resetMobileView(){
+  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    el.style.left=''; el.style.top=''; el.style.right=''; el.style.bottom='';
+  });
+  const wTotal=document.getElementById('widgetTotal'); if(wTotal){ wTotal.style.left='12px'; wTotal.style.top='10px'; }
+  const wAnnual=document.getElementById('widgetAnnual'); if(wAnnual){ wAnnual.style.left='12px'; wAnnual.style.top='84px'; }
+  const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='190px'; wPaper.style.top='10px'; }
+  const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='190px'; wTf.style.top='84px'; }
+  state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
+  try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
+  toggleMenu(false); syncPickers();
+}
+function applySavedWidgetPositions(){
+  try{
+    const raw=localStorage.getItem(MOBILE_LAYOUT_KEY); if(!raw) return;
+    const pos=JSON.parse(raw); if(!pos || typeof pos!=='object') return;
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+      const p=pos[id]; const el=document.getElementById(id);
+      if(!p || !el || typeof p.left!=='number' || typeof p.top!=='number') return;
+      el.style.left=Math.max(0,p.left)+'px'; el.style.top=Math.max(0,p.top)+'px'; el.style.right='auto'; el.style.bottom='auto';
+    });
+  }catch(_){ }
+}
+function persistWidgetPositions(){
+  try{
+    const area=document.getElementById('chartArea'); if(!area) return;
+    const ar=area.getBoundingClientRect();
+    const pos={};
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+      const el=document.getElementById(id); if(!el) return;
+      const r=el.getBoundingClientRect();
+      pos[id]={left:Math.max(0,Math.round(r.left-ar.left)), top:Math.max(0,Math.round(r.top-ar.top))};
+    });
+    localStorage.setItem(MOBILE_LAYOUT_KEY, JSON.stringify(pos));
+  }catch(_){ }
+}
+function startWidgetDrag(ev, id){
+  if(ev.button!==undefined && ev.button!==0) return;
+  const el=document.getElementById(id); const area=document.getElementById('chartArea');
+  if(!el||!area) return;
+  const r=el.getBoundingClientRect(); const ar=area.getBoundingClientRect();
+  widgetDrag={id:(ev.pointerId!==undefined?ev.pointerId:'mouse'), el, area, offsetX:ev.clientX-r.left, offsetY:ev.clientY-r.top, startX:ev.clientX, startY:ev.clientY, moved:false};
+  try{ el.setPointerCapture(ev.pointerId); }catch(_){ }
+}
+function onWidgetDragMove(ev){
+  if(!widgetDrag) return;
+  const pid=(ev.pointerId!==undefined?ev.pointerId:'mouse');
+  if(pid!==widgetDrag.id) return;
+  const dx=ev.clientX-widgetDrag.startX, dy=ev.clientY-widgetDrag.startY;
+  if(!widgetDrag.moved && Math.abs(dx)+Math.abs(dy) < 4) return;
+  widgetDrag.moved=true;
+  const ar=widgetDrag.area.getBoundingClientRect();
+  const er=widgetDrag.el.getBoundingClientRect();
+  const maxLeft=Math.max(0, ar.width-er.width);
+  const maxTop=Math.max(0, ar.height-er.height);
+  const left=Math.min(maxLeft, Math.max(0, ev.clientX-ar.left-widgetDrag.offsetX));
+  const top=Math.min(maxTop, Math.max(0, ev.clientY-ar.top-widgetDrag.offsetY));
+  widgetDrag.el.style.left=left+'px'; widgetDrag.el.style.top=top+'px'; widgetDrag.el.style.right='auto'; widgetDrag.el.style.bottom='auto';
+}
+function onWidgetDragEnd(ev){
+  if(!widgetDrag) return;
+  const pid=(ev.pointerId!==undefined?ev.pointerId:'mouse');
+  if(pid!==widgetDrag.id) return;
+  if(widgetDrag.moved){ persistWidgetPositions(); suppressWidgetClick=true; setTimeout(()=>{ suppressWidgetClick=false; }, 0); }
+  widgetDrag=null;
+}
+function renderLeverageButtons(){
+  const sell=document.getElementById('sellLev');
+  const buy=document.getElementById('buyLev');
+  const can = canTradeNow();
+  if(sell) sell.innerHTML = LEV_SELL.map(l=>'<button type="button" class="ml-lev ml-lev-sell" '+(can?'':'disabled')+' onclick="sell('+l+')" title="'+esc(leverageTitle(l))+'">'+l+'x</button>').join('');
+  if(buy) buy.innerHTML = LEV_BUY.map(l=>'<button type="button" class="ml-lev ml-lev-buy" '+(can?'':'disabled')+' onclick="buy('+l+')" title="'+esc(leverageTitle(l))+'">'+l+'x</button>').join('');
+}
+
+const chartScrub = { active:false, pointerId:-1, lastX:0 };
+function onChartPointerDown(e){
+  if(!state.started) return;
+  if(e.button != null && e.button !== 0) return;
+  chartScrub.active=true; chartScrub.pointerId=e.pointerId; chartScrub.lastX=e.clientX;
+  try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(err){}
+}
+function onChartPointerMove(e){
+  if(!chartScrub.active || e.pointerId!==chartScrub.pointerId) return;
+  const canvas=document.getElementById('chart');
+  const w = canvas ? Math.max(1, canvas.clientWidth) : 1;
+  const windowSize = 140;
+  const pxPerBar = w / Math.max(1, windowSize);
+  const dx = e.clientX - chartScrub.lastX;
+  const whole = Math.trunc(dx / pxPerBar);
+  if(whole !== 0){
+    const delta = -whole; // drag right => назад, drag left => вперёд
+    chartScrub.lastX += whole * pxPerBar;
+    const t=tfData(); const max = t ? t.candles.length : 0;
+    const next = Math.max(0, Math.min(max, state.visibleCount + delta));
+    if(next !== state.visibleCount){
+      state.visibleCount = next;
+      const c=t?t.candles:[];
+      if(state.position!=='flat' && c[state.visibleCount-1]) maybeAutoCloseBySignal(c[state.visibleCount-1]);
+      render();
+    }
+  }
+}
+function onChartPointerUp(e){
+  if(!chartScrub.active) return;
+  if(e && e.pointerId!=null && e.pointerId!==chartScrub.pointerId) return;
+  chartScrub.active=false; chartScrub.pointerId=-1;
+}
+
 function init(){
-  const secSel=document.getElementById('secSel');
-  const tfSel=document.getElementById('tfSel');
-  const speedSel=document.getElementById('speedSel');
-    DATA.securities.forEach(sec=>{ const o=document.createElement('option'); o.value=String(sec.id); o.textContent=sec.name; secSel.appendChild(o); });
-  if(DATA.securities.length<=1){ document.getElementById('secField').style.display='none'; document.getElementById('secNameField').style.display=''; }
-  SPEEDS.forEach(([v,l])=>{ [speedSel].forEach(sel=>{ const o=document.createElement('option'); o.value=String(v); o.textContent=l; sel.appendChild(o); }); });
   const indType=document.getElementById('indType');
   IND_DEFS.forEach(d=>{ const o=document.createElement('option'); o.value=d.code; o.textContent=d.name; indType.appendChild(o); });
   indType.addEventListener('change', ()=>{ const d=IND_DEFS.find(x=>x.code===indType.value)||IND_DEFS[0]; document.getElementById('indPeriod').value=String(d.period); document.getElementById('indPeriod').style.display=d.hasPeriod?'':'none'; document.getElementById('indDegree').style.display=d.hasDegree?'':'none'; document.getElementById('indAtrPeriod').style.display=d.hasAtrPeriod?'':'none'; document.getElementById('indK').style.display=d.hasWidthK?'':'none'; if(d.hasDegree) document.getElementById('indDegree').value=String(d.degree||2); if(d.hasAtrPeriod) document.getElementById('indAtrPeriod').value=String(d.atrPeriod||d.period); if(d.hasWidthK) document.getElementById('indK').value=String(d.widthK==null?2.75:d.widthK); });
   indType.dispatchEvent(new Event('change'));
-  secSel.value=String(state.secId);
-  speedSel.value=String(state.speedMs);
+  const sr=document.getElementById('speedRange'); if(sr){ sr.max=String(SPEEDS.length-1); sr.value=String(Math.max(0,SPEEDS.findIndex(x=>x[0]===state.speedMs))); }
+  setSpeed(state.speedMs);
+  applySavedWidgetPositions();
+  window.addEventListener('resize', ()=>{ drawChart(); syncPickers(); });
+  window.addEventListener('pointermove', onWidgetDragMove);
+  window.addEventListener('pointerup', onWidgetDragEnd);
+  window.addEventListener('pointercancel', onWidgetDragEnd);
+  const chart=document.getElementById('chart');
+  if(chart){
+    chart.style.touchAction='none';
+    chart.addEventListener('pointerdown', onChartPointerDown);
+    chart.addEventListener('pointermove', onChartPointerMove);
+    chart.addEventListener('pointerup', onChartPointerUp);
+    chart.addEventListener('pointercancel', onChartPointerUp);
+    chart.addEventListener('pointerleave', onChartPointerUp);
+  }
   applySecurity(true);
-  window.addEventListener('resize', drawChart);
 }
 
 function applySecurity(resetTf){
   const sec=secData(); if(!sec) return;
   state.secId=sec.id;
-  const tfSel=document.getElementById('tfSel');
-  tfSel.innerHTML='';
-  sec.timeframes.slice().sort((a,b)=>a.sec-b.sec).forEach(tf=>{ const o=document.createElement('option'); o.value=String(tf.id); o.textContent=tf.tf; tfSel.appendChild(o); });
   if(resetTf || !sec.byTf[String(state.tfId)]) state.tfId = sec.defaultTfId || (sec.timeframes[0]&&sec.timeframes[0].id);
-  tfSel.value=String(state.tfId);
-  document.getElementById('subTitle').textContent = sec.name + ' · ' + (sec.exchangeName||'') + ' · экспорт ' + DATA.exportedAt.slice(0,19).replace('T',' ');
-  const snt=document.getElementById('secNameText'); if(snt) snt.textContent=sec.name;
+  const subTitle=document.getElementById('subTitle'); if(subTitle) subTitle.textContent = sec.name + ' · ' + (sec.exchangeName||'') + ' · экспорт ' + DATA.exportedAt.slice(0,19).replace('T',' ');
+  syncPickers();
   resetForTf();
 }
 
 function resetForTf(){
   stopTimer();
   const c=candles();
-  const warmup=Math.min(200, Math.max(20, Math.floor(c.length*0.15)));
+  const warmupRaw=Math.min(200, Math.max(20, Math.floor(c.length*0.15)));
+  const warmup=c.length>0 ? Math.min(c.length, warmupRaw) : 0;
   state.playIndex=warmup;
   state.visibleCount=state.playIndex;
   state.playing=false; state.started=false; state.finished=false;
@@ -456,12 +748,18 @@ function resetForTf(){
   render();
 }
 
-function changeSec(secId){ if(+secId===+state.secId) return; state.secId=+secId; document.getElementById('secSel').value=String(state.secId); applySecurity(true); }
-function changeTf(tfId){ if(+tfId===+state.tfId) return; state.tfId=+tfId; resetForTf(); }
+function changeSec(secId){ if(+secId===+state.secId) return; state.secId=+secId; closePickers(); applySecurity(true); }
+function changeTf(tfId){ if(+tfId===+state.tfId) return; state.tfId=+tfId; closePickers(); resetForTf(); syncPickers(); render(); }
 
-function setSpeed(ms){ state.speedMs=+ms; document.getElementById('speedSel').value=String(state.speedMs); if(state.playing){ stopTimer(); startTimer(); } }
-function speedUp(){ const i=SPEEDS.findIndex(s=>s[0]===state.speedMs); setSpeed(SPEEDS[Math.max(0,i-1)][0]); }
-function speedDown(){ const i=SPEEDS.findIndex(s=>s[0]===state.speedMs); setSpeed(SPEEDS[Math.min(SPEEDS.length-1,i+1)][0]); }
+function setSpeed(ms){
+  state.speedMs=+ms;
+  const idx=SPEEDS.findIndex(x=>x[0]===state.speedMs);
+  state.speedIdx = idx>=0 ? idx : Math.max(0,SPEEDS.findIndex(x=>x[0]===1000));
+  const r=document.getElementById('speedRange'); if(r){ r.max=String(SPEEDS.length-1); r.value=String(state.speedIdx); }
+  const lbl=document.getElementById('speedLabel'); if(lbl){ lbl.textContent=(SPEEDS[state.speedIdx]||SPEEDS[5]||[1000,'1с'])[1]; }
+  if(state.playing){ stopTimer(); startTimer(); }
+}
+function onSpeedRange(idx){ idx=Math.max(0,Math.min(SPEEDS.length-1,+idx||0)); setSpeed(SPEEDS[idx][0]); render(); }
 function toggleDirection(){ state.reversed=!state.reversed; render(); }
 
 function startTimer(){ stopTimer(); state.timer=setInterval(tick, state.speedMs); }
@@ -484,6 +782,7 @@ function startPause(){
 }
 
 function resetBlock(){ resetForTf(); }
+function closeAllPositions(){ if(state.position==='flat' || !canTradeNow()) return; const side = state.position==='long' ? 'short' : 'long'; scheduleOrder(side,'close'); render(); }
 
 function tick(){
   if(!state.playing) return;
@@ -502,11 +801,12 @@ function nearestForwardPrice(fromDt){
   return curPrice();
 }
 
-function scheduleOrder(side, action){
+function scheduleOrder(side, action, leverage){
   const dt=curDt(), price=curPrice(); if(dt==null||price==null) return;
   const delayMs=Math.max(0,state.delaySec*1000);
-  if(delayMs<=0){ executeOrder(side,action,dt,price); render(); return; }
-  state.pending={side,action,executeAtMs:dtMs(dt)+delayMs,requestedDt:dt};
+  const lev=+leverage||1;
+  if(delayMs<=0){ executeOrder(side,action,dt,price,lev); render(); return; }
+  state.pending={side,action,leverage:lev,executeAtMs:dtMs(dt)+delayMs,requestedDt:dt};
   render();
 }
 
@@ -518,10 +818,10 @@ function maybeExecutePending(){
   const price = nearestForwardPrice(execDt);
   const dt = curDt() || p.requestedDt;
   if(price==null) return;
-  executeOrder(p.side,p.action,dt,price);
+  executeOrder(p.side,p.action,dt,price,p.leverage);
 }
 
-function executeOrder(side,action,dt,price){
+function executeOrder(side,action,dt,price,leverage){
   if(action==='close'){
     if(state.position==='flat'||state.entryPrice==null) return;
     const dir=state.position==='long'?1:-1;
@@ -537,7 +837,7 @@ function executeOrder(side,action,dt,price){
     state.lastPnlMoney=net; state.lastPnlPct=pnlPct;
   } else {
     if(state.position!=='flat') return;
-    const frac = (+state.depositFraction > 0 ? +state.depositFraction : 0.1);
+    const frac = leveragedFraction(leverage || 1);
     const qty=Math.max(1, Math.floor((state.nominalDeposit * frac) / price)); const comm=commission(price,qty);
     state.position=side; state.entryPrice=price; state.entryIdx=state.visibleCount-1; state.entryWallMs=Date.now(); state.qty=qty; state.entryCommission=comm; state.entryDt=dt;
     state.markers.push({idx:Math.max(0,state.visibleCount-1), dt, price, side: side==='long'?'buy':'sell', kind:'open'});
@@ -545,15 +845,15 @@ function executeOrder(side,action,dt,price){
   }
 }
 
-function buy(){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return;
+function buy(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('buy'); flashTradeBtnOnce('buy');
   if(state.position==='long'){ scheduleOrder('short','close'); return; }
   if(state.position==='short'){ scheduleOrder('long','close'); return; }
-  scheduleOrder('long','open');
+  scheduleOrder('long','open', leverage||1);
 }
-function sell(){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return;
+function sell(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('sell'); flashTradeBtnOnce('sell');
   if(state.position==='short'){ scheduleOrder('long','close'); return; }
   if(state.position==='long'){ scheduleOrder('short','close'); return; }
-  scheduleOrder('short','open');
+  scheduleOrder('short','open', leverage||1);
 }
 
 function toggleSignalAuto(kind){
@@ -568,6 +868,31 @@ function signalLimitPrice(targetPct){
   const denom=dir-cRate;
   if(Math.abs(denom)<1e-12) return null;
   return entry*(targetPct/100 + dir + cRate)/denom;
+}
+function playTradeSound(kind){
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if(!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type='sine';
+    osc.frequency.value = kind==='buy' ? 880 : 520;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.15);
+    osc.onended = ()=>{ try{ ctx.close(); }catch(e){} };
+  }catch(e){}
+}
+function flashTradeBtnOnce(which){
+  const btn = document.getElementById(which==='buy'?'buyBtn':'sellBtn');
+  if(!btn) return;
+  btn.classList.remove('btn-flash-once');
+  void btn.offsetWidth;
+  btn.classList.add('btn-flash-once');
+  setTimeout(()=>btn.classList.remove('btn-flash-once'), 260);
 }
 function flashTradeBtn(which){
   const btn = document.getElementById(which==='buy'?'buyBtn':'sellBtn');
@@ -605,68 +930,87 @@ function render(){
   const totalMoney=totalPnlMoney();
   const totalPct=totalPnlPct();
   const annual=annualPct();
-  const gTotal=document.getElementById('gTotal'); gTotal.textContent=fmtMoney(totalMoney); gTotal.className='val '+pnlClass(totalMoney);
+  const gTotal=document.getElementById('gTotal');
+  if(gTotal){ gTotal.textContent=fmtMoney(totalMoney); gTotal.className='ml-widget-value '+pnlClass(totalMoney); applyPnlWidgetStyle(gTotal, totalMoney, 'money'); }
   const gTotalPct=document.getElementById('gTotalPct');
-  gTotalPct.innerHTML = (totalPct==null?'':'<span class="'+pnlClass(totalPct)+'">'+fmtPct(totalPct)+'</span>')
-    + (annual==null?'':' <span style="color:#64748b">·</span> <span class="'+pnlClass(annual)+'">Годовых: '+fmtPct(annual)+'</span>');
-
-  document.getElementById('curPrice').textContent=fmtPrice(curPrice());
-
-  const showUnreal = state.position!=='flat';
-  const lpMoney = showUnreal ? unrealizedMoney() : state.lastPnlMoney;
-  const lpPct = showUnreal ? unrealizedPct() : state.lastPnlPct;
-  const sigTp = Math.max(0, +state.signalTpPct||0);
-  const sigSl = Math.max(0, +state.signalSlPct||0);
-  const sigAlert = showUnreal ? ((lpPct!=null && sigTp>0 && lpPct>=sigTp) ? 'signal-tp' : (lpPct!=null && sigSl>0 && lpPct<=-sigSl) ? 'signal-sl' : '') : '';
-  const flash = state.signalCloseFlash;
-  const headPnlWrap=document.getElementById('headPnlWrap');
-  if(headPnlWrap) headPnlWrap.className='head-pnl'+(sigAlert?' '+sigAlert:'')+(flash&&flash.phase==='blink'?' signal-blink-finres':'')+(flash&&flash.phase==='text'?' signal-close-text signal-close-'+flash.kind:'');
-  const lastPnl=document.getElementById('lastPnl'); const lastPnlPctEl=document.getElementById('lastPnlPct');
-  if(flash && flash.phase==='text'){
-    lastPnl.textContent=flash.text; lastPnl.className='val'; lastPnlPctEl.textContent=''; lastPnlPctEl.className='pct';
-  } else {
-    lastPnl.textContent=fmtMoney(lpMoney); lastPnl.className='val '+pnlClass(lpMoney);
-    lastPnlPctEl.textContent = lpPct==null ? '' : fmtPct(lpPct); lastPnlPctEl.className='pct '+pnlClass(lpPct);
+  if(gTotalPct){
+    gTotalPct.innerHTML = (totalPct==null?'':('<span class="'+pnlClass(totalPct)+'">'+fmtPct(totalPct)+'</span>'));
   }
-
-  const totEl=document.getElementById('totalPnl'); totEl.textContent=fmtMoney(totalMoney); totEl.className='val '+pnlClass(totalMoney);
-  const totPctEl=document.getElementById('totalPnlPct'); totPctEl.textContent = totalPct==null ? '' : fmtPct(totalPct); totPctEl.className='pct '+pnlClass(totalPct);
-  const annualRow=document.getElementById('annualRow'); annualRow.textContent = 'Годовых: ' + (annual==null?'—':fmtPct(annual)); annualRow.className='annual '+pnlClass(annual);
-
-  const holdVal=document.getElementById('holdVal');
-  const avgHoldEl=document.getElementById('avgHold');
+  const annualWidget=document.getElementById('annualWidget');
+  if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+pnlClass(annual); }
+  const holdWidget=document.getElementById('holdWidget');
+  const showUnreal = state.position!=='flat';
   const lastH = lastTradeHold();
   const curHoldMs = showUnreal ? currentHoldMs() : (lastH ? lastH.holdMs : null);
   const curHoldBars = showUnreal ? currentHoldBars() : (lastH ? lastH.holdBars : null);
-  holdVal.textContent = curHoldMs==null ? '—' : fmtHold(curHoldMs, curHoldBars);
-  holdVal.className = 'val ' + (showUnreal ? (state.position==='long'?'pos':'neg') : 'flat');
-  avgHoldEl.textContent = 'Ср.: ' + (avgHoldMs()==null?'—':fmtHold(avgHoldMs(), avgHoldBars()));
+  if(holdWidget){ holdWidget.textContent = 'Удерж.: ' + (curHoldMs==null ? '—' : fmtHold(curHoldMs, curHoldBars)); }
 
-  document.getElementById('cCount').textContent=state.visibleCount+'/'+c.length;
-  updateCandleTimeBadge();
-  const canTrade = state.started && !state.pending && curPrice()!=null && !state.finished;
+  const curPriceEl=document.getElementById('curPrice'); if(curPriceEl) curPriceEl.textContent=fmtPrice(curPrice());
+
+  const hasPrice = curPrice()!=null;
+  const canTrade = canTradeNow();
   const buyBtn=document.getElementById('buyBtn'); const sellBtn=document.getElementById('sellBtn');
-  buyBtn.disabled=!canTrade; sellBtn.disabled=!canTrade;
-  buyBtn.className='tca '+(state.position==='long'?'close-btn':'buy');
-  sellBtn.className='tca '+(state.position==='short'?'close-btn':'sell');
-  buyBtn.querySelector('.main').textContent=state.position==='long'?'ЗАКРЫТЬ':'КУПИТЬ';
-  sellBtn.querySelector('.main').textContent=state.position==='short'?'ЗАКРЫТЬ':'ПРОДАТЬ';
+  if(buyBtn){ buyBtn.disabled=!canTrade; buyBtn.className='ml-big ml-big-buy'; }
+  if(sellBtn){ sellBtn.disabled=!canTrade; sellBtn.className='ml-big ml-big-sell'; }
+  const menuInfo=document.getElementById('menuPosInfo');
+  if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет бумаг/данных'); }
+  const buyMain=document.getElementById('buyMain'); const sellMain=document.getElementById('sellMain');
+  if(buyMain) buyMain.textContent = state.position==='long' ? 'ЗАКРЫТЬ' : 'КУПИТЬ';
+  if(sellMain) sellMain.textContent = state.position==='short' ? 'ЗАКРЫТЬ' : 'ПРОДАТЬ';
   const holdSub = state.position!=='flat' ? fmtHold(currentHoldMs(), currentHoldBars()) : null;
-  buyBtn.querySelector('.sub').textContent = holdSub || 'ЛОНГ';
-  sellBtn.querySelector('.sub').textContent = holdSub || 'ШОРТ';
-  document.getElementById('startMain').textContent=!state.started?'Начать':(state.finished?'Сначала':(state.playing?'Пауза':'Продолжить'));
+  const buySub=document.getElementById('buySub'); const sellSub=document.getElementById('sellSub');
+  if(buySub) buySub.textContent = holdSub || leverageTitle(1);
+  if(sellSub) sellSub.textContent = holdSub || leverageTitle(1);
+
+  const startBtn=document.getElementById('startBtn');
+  if(startBtn){
+    startBtn.disabled=false;
+    startBtn.classList.toggle('playing', !!state.started && !!state.playing && !state.finished);
+    startBtn.classList.toggle('paused', !!state.started && !state.playing && !state.finished);
+    startBtn.textContent = !state.started ? 'Старт' : (state.finished ? 'Сначала' : (state.playing ? 'Пауза' : 'Продолжить'));
+  }
+
   const simEl = simElapsedStr();
-  const startSub = !state.started ? 'старт' : (state.finished ? 'сначала' : (simEl !== '-' ? simEl : (state.playing ? 'идёт' : 'пауза')));
-  document.getElementById('startSub').textContent = startSub;
-  document.getElementById('resetBtn').disabled=!state.started;
+  const simInfo=document.getElementById('simInfo'); if(simInfo) simInfo.textContent = 'Сим.: ' + (simEl && simEl !== '-' ? simEl : '0м');
+  const posInfoTop=document.getElementById('posInfoTop');
+  if(posInfoTop){
+    posInfoTop.textContent = state.position==='flat' ? 'Позиция: нет' : ('Позиция: ' + (state.position==='long'?'LONG':'SHORT') + ' · ' + fmtPrice(state.entryPrice));
+  }
+
+  const closeAllBtn=document.getElementById('closeAllBtn');
+  if(closeAllBtn){ closeAllBtn.disabled = !canTrade || state.position==='flat'; }
+
   const pEl=document.getElementById('pending');
-  if(state.pending){ pEl.style.display='block'; pEl.textContent='Отложенное исполнение: '+(state.pending.action==='close'?'закрытие':'открытие')+' '+(state.pending.side==='long'?'лонг':'шорт')+'...'; }
-  else { pEl.style.display='none'; pEl.textContent=''; }
+  if(pEl){
+    if(state.pending){ pEl.style.display='block'; pEl.textContent='Отложенное исполнение: '+(state.pending.action==='close'?'закрытие':'открытие')+' '+(state.pending.side==='long'?'лонг':'шорт')+' · '+(state.pending.leverage||1)+'x ...'; }
+    else { pEl.style.display='none'; pEl.textContent=''; }
+  }
+
   const tpBtn=document.getElementById('signalTpBtn'); const slBtn=document.getElementById('signalSlBtn');
-  if(tpBtn){ tpBtn.classList.toggle('active', !!state.signalTpAuto); const c=tpBtn.querySelector('.signal-toggle-check'); if(c) c.textContent=state.signalTpAuto?'☑':'☐'; tpBtn.title=state.signalTpAuto?'Авто тейк-профит: включён (лимит по цене срабатывания)':'Авто тейк-профит: выключен (только сигнал)'; }
-  if(slBtn){ slBtn.classList.toggle('active', !!state.signalSlAuto); const c=slBtn.querySelector('.signal-toggle-check'); if(c) c.textContent=state.signalSlAuto?'☑':'☐'; slBtn.title=state.signalSlAuto?'Авто стоп-лосс: включён (лимит по цене срабатывания)':'Авто стоп-лосс: выключен (только сигнал)'; }
+  if(tpBtn){ tpBtn.classList.toggle('active', !!state.signalTpAuto); const c=tpBtn.querySelector('#signalTpCheck') || tpBtn.querySelector('span'); if(c && c.id==='signalTpCheck') c.textContent=state.signalTpAuto?'☑':'☐'; }
+  if(slBtn){ slBtn.classList.toggle('active', !!state.signalSlAuto); const c=slBtn.querySelector('#signalSlCheck') || slBtn.querySelector('span'); if(c && c.id==='signalSlCheck') c.textContent=state.signalSlAuto?'☑':'☐'; }
   const tpInp=document.getElementById('signalTpPctInp'); if(tpInp && document.activeElement!==tpInp) tpInp.value=String(state.signalTpPct);
   const slInp=document.getElementById('signalSlPctInp'); if(slInp && document.activeElement!==slInp) slInp.value=String(state.signalSlPct);
+
+  const noDataWarn=document.getElementById('noDataWarn');
+  const hasAnySec = Array.isArray(DATA.securities) && DATA.securities.length>0;
+  const hasCandles = candles().length>0;
+  if(noDataWarn){
+    if(!hasAnySec){ noDataWarn.style.display='block'; noDataWarn.textContent='В экспорте нет бумаг. Проверьте выбор бумаг при экспорте.'; }
+    else if(!hasCandles){ noDataWarn.style.display='block'; noDataWarn.textContent='Нет свечей для '+secName()+' / '+tfLabel()+'. Проверьте, что по бумаге загружены цены.'; }
+    else { noDataWarn.style.display='none'; noDataWarn.textContent=''; }
+  }
+  const menuPos=document.getElementById('menuPosInfo');
+  if(menuPos){ menuPos.textContent = !hasAnySec ? 'В экспорте нет бумаг' : (!hasCandles ? 'Нет свечей по выбранному ТФ' : (state.position==='flat' ? 'Позиция: нет' : ('Позиция: ' + (state.position==='long'?'LONG':'SHORT') + ' · вход ' + fmtPrice(state.entryPrice)))); }
+  const menuTrade=document.getElementById('menuTradeInfo');
+  if(menuTrade){
+    const lp=state.lastPnlMoney; const lpp=state.lastPnlPct;
+    menuTrade.textContent = (lp==null && lpp==null) ? 'Финрез последней: —' : ('Финрез последней: ' + fmtMoney(lp) + (lpp==null?'':' ('+fmtPct(lpp)+')'));
+  }
+  const cCount=document.getElementById('cCount'); if(cCount) cCount.textContent=state.visibleCount+'/'+c.length;
+  updateCandleTimeBadge();
+  renderLeverageButtons();
+  syncPickers();
   drawChart();
 }
 

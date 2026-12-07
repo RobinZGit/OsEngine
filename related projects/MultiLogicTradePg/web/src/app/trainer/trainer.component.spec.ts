@@ -122,4 +122,50 @@ describe('TrainerComponent', () => {
     expect(component.apkDownloading).toBeFalse();
     expect(component.exportStatus).toContain('APK');
   });
+
+  it('scales order qty by leverage and caps at full deposit', () => {
+    component.depositFraction = 0.1;
+    const block: any = { visibleCandles: [{ close_price: 100 }], allCandles: [{ close_price: 100 }] };
+    expect(component.orderQty(block, 1)).toBe(1000); // 1_000_000 * 0.1 / 100
+    expect(component.orderQty(block, 3)).toBe(3000);
+    expect(component.orderQty(block, 10)).toBe(10000);
+    expect(component.orderQty(block, 99)).toBe(10000); // capped to 10x and fraction<=1
+  });
+
+  it('closeAllPositions closes open positions in offline blocks', async () => {
+    component.battleMode = false;
+    component.blocks = [
+      { id: 'a', position: 'long', pendingOrder: { side: 'long' }, visibleCandles: [{ dt: '2026-01-01 00:00:00', close_price: 100 }], allCandles: [{ close_price: 100 }], trades: [], totalPnl: 0, lastPnl: null, lastPnlPct: null, lastAnnualPct: null, tradeMarkers: [], signalMarkers: [], entryPrice: 90, entryDt: '2025-12-31 00:00:00', entryVisibleIndex: 0, entryWallMs: Date.now() - 1000, positionQty: 10, entryCommission: 0, executionDelaySumSec: 0, executionDelayCount: 0, playbackStartDt: '2025-12-01 00:00:00' } as any,
+      { id: 'b', position: 'flat', pendingOrder: { side: 'short' }, visibleCandles: [{ dt: '2026-01-01 00:00:00', close_price: 100 }], allCandles: [{ close_price: 100 }], trades: [] } as any,
+    ];
+
+    await component.closeAllPositions();
+
+    expect(component.blocks[0].position).toBe('flat');
+    expect(component.blocks[0].pendingOrder).toBeNull();
+    expect(component.blocks[0].trades.length).toBe(1);
+    expect(component.blocks[1].pendingOrder).toBeNull();
+  });
+
+    it('resets mobile layout view to defaults', () => {
+    component.blocks = [{ id: 'a' } as any, { id: 'b' } as any];
+    component.activeBlockId = 'b';
+    component.mobileMenuOpen = true;
+    component.mobileDetailsOpen = true;
+    component.mobileBlockPickerOpen = true;
+    component.mobileTfPickerOpen = true;
+    component.widgetPos = { total: { x: 40, y: 30 }, annual: { x: 10, y: 10 }, paper: { x: 1, y: 2 }, tf: { x: 3, y: 4 } };
+
+    component.resetMobileView();
+
+    expect(component.activeBlockId).toBe('a');
+    expect(component.widgetPos.total).toEqual({ x: 7, y: 8 });
+    expect(component.widgetPos.annual).toEqual({ x: 7, y: 26 });
+    expect(component.widgetPos.paper).toEqual({ x: 62, y: 8 });
+    expect(component.widgetPos.tf).toEqual({ x: 62, y: 26 });
+    expect(component.mobileMenuOpen).toBeFalse();
+    expect(component.mobileDetailsOpen).toBeFalse();
+    expect(component.mobileBlockPickerOpen).toBeFalse();
+    expect(component.mobileTfPickerOpen).toBeFalse();
+  });
 });

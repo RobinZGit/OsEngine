@@ -16,20 +16,217 @@
   }
 
   @if (fullscreen) {
-    <div class="fs-topbar">
-      <button type="button" class="fs-exit-btn" (click)="exitFullscreenMode()" title="Выйти из полноэкранного режима">⛶ Выйти из полноэкрана</button>
-      <div class="fs-total" [class.pnl-pos]="globalTotalPnl > 0" [class.pnl-neg]="globalTotalPnl < 0">
-        <span class="fs-total-label">Общий финрез:</span>
-        <span class="fs-total-val">{{ formatPnl(globalTotalPnl) }}</span>
-        <span class="fs-total-hold" title="Годовых: средневзвешенный по базовой сумме (средняя цена входа/цена) по блокам">Годовых: {{ formatPct(globalAnnualPct) || '—' }} · Ср. удерж.: {{ globalAvgHoldingText }}</span>
+    @if (activeBlock; as b) {
+      <div class="ml-shell">
+        <div class="ml-top">
+          <button type="button" class="ml-menu-toggle" (click)="toggleMobileMenu()" aria-label="Меню" title="Меню">⋮</button>
+
+          <div class="ml-widget ml-widget-total" [style.left.%]="widgetPos.total.x" [style.top.%]="widgetPos.total.y"
+            (pointerdown)="startWidgetDrag($event, 'total')" title="Total PnL - drag">
+            <span class="ml-widget-label">Общий финрез</span>
+            <span class="ml-widget-value" [ngClass]="pnlClass(globalTotalPnl)" [ngStyle]="pnlWidgetStyle(globalTotalPnl, 'money')">{{ formatPnl(globalTotalPnl) }}</span>
+          </div>
+
+          <div class="ml-widget ml-widget-annual" [style.left.%]="widgetPos.annual.x" [style.top.%]="widgetPos.annual.y"
+            (pointerdown)="startWidgetDrag($event, 'annual')" title="Annual % - drag">
+            <span class="ml-widget-label">% годовых</span>
+            <span class="ml-widget-value" [ngClass]="pnlClass(globalAnnualPct)" [ngStyle]="pnlWidgetStyle(globalAnnualPct, 'pct')">{{ formatPct(globalAnnualPct) || '—' }}</span>
+          </div>
+
+          <button type="button" class="ml-widget ml-widget-paper" [style.left.%]="widgetPos.paper.x" [style.top.%]="widgetPos.paper.y"
+            (pointerdown)="startWidgetDrag($event, 'paper')" (click)="onWidgetClick($event, 'paper')" title="Бумага: перетащите или нажмите">
+            <span class="ml-widget-label">Бумага</span>
+            <span class="ml-widget-value ml-widget-value-text">{{ b.securityName }}</span>
+          </button>
+
+          <button type="button" class="ml-widget ml-widget-tf" [style.left.%]="widgetPos.tf.x" [style.top.%]="widgetPos.tf.y"
+            (pointerdown)="startWidgetDrag($event, 'tf')" (click)="onWidgetClick($event, 'tf')" title="Таймфрейм: перетащите или нажмите">
+            <span class="ml-widget-label">Таймфрейм</span>
+            <span class="ml-widget-value ml-widget-value-text">{{ timeframeLabel(timeframeId) }}</span>
+          </button>
+
+          <div class="ml-chart">
+            <app-price-chart
+              [candles]="b.visibleCandles"
+              [indicatorSeries]="b.indicatorSeries"
+              [tradeMarkers]="chartMarkers(b)"
+              [showRecalcButton]="false"
+              [followLast]="b.playing" [scrubMode]="b.started" (scrubBy)="onChartScrub(b, $event)"
+              [showToolbarCandleTime]="false"
+            >
+              <div chartToolbarActions class="trainer-chart-nav">
+                <span class="tca-nav">{{ b.securityName }} · {{ b.playIndex }} / {{ b.allCandles.length }}</span>
+              </div>
+            </app-price-chart>
+          </div>
+
+          @if (b.loadingError) { <div class="ml-chart-error">{{ b.loadingError }}</div> }
+          @if (pendingOrderText(b)) { <div class="ml-chart-pending">{{ pendingOrderText(b) }}</div> }
+        </div>
+
+        <div class="ml-timebar" [ngStyle]="candleTimeBarStyle">
+          <div class="ml-speed">
+            <span class="ml-speed-label">{{ speedMsLabel }}</span>
+            <input class="ml-speed-range" type="range" min="0" [max]="speedOptions.length - 1" step="1"
+              [value]="speedSliderIndex" (input)="onSpeedSliderInput($event)" [disabled]="battleMode" title="Скорость прокрутки" />
+          </div>
+          <button type="button" class="ml-start-btn" [class.playing]="b.playing" [class.paused]="b.started && !b.playing && !b.finished" [class.finished]="b.finished"
+            (click)="onStartPauseClick(b)" [disabled]="b.loading" [title]="startPauseLabel(b)">{{ startPauseLabel(b) }}</button>
+          <div class="ml-candle-time">{{ activeCandleTimeLabel }}</div>
+          <div class="ml-timebar-right">{{ b.playIndex }} / {{ b.allCandles.length }}</div>
+        </div>
+
+        @if (mobileBlockPickerOpen) {
+          <div class="ml-picker card">
+            <div class="ml-picker-head">
+              <strong>Бумаги</strong>
+              <button type="button" class="ml-icon-btn" (click)="mobileBlockPickerOpen = false">✕</button>
+            </div>
+            <div class="ml-picker-list">
+              @for (bb of blocks; track bb.id) {
+                <button type="button" class="ml-picker-item" [class.active]="bb.id === b.id" (click)="selectActiveBlock(bb.id)">
+                  <span>{{ bb.securityName }}</span>
+                  @if (bb.position !== 'flat') { <span class="pos-badge" [class.pos-long]="bb.position === 'long'" [class.pos-short]="bb.position === 'short'">{{ bb.position === 'long' ? 'LONG' : 'SHORT' }}</span> }
+                </button>
+              }
+            </div>
+            <div class="ml-picker-add">
+              <select [(ngModel)]="addSecurityId">
+                @for (sec of securities; track sec.id) { <option [ngValue]="sec.id">{{ sec.name }}</option> }
+              </select>
+              <button type="button" class="ml-picker-add-btn" (click)="addBlock()" [disabled]="addSecurityId == null || dataLoading">+</button>
+            </div>
+          </div>
+        }
+
+        @if (mobileTfPickerOpen) {
+          <div class="ml-picker card ml-picker-tf">
+            <div class="ml-picker-head">
+              <strong>Таймфрейм</strong>
+              <button type="button" class="ml-icon-btn" (click)="mobileTfPickerOpen = false">✕</button>
+            </div>
+            <div class="ml-picker-list">
+              @for (tf of timeframes; track tf.id) {
+                <button type="button" class="ml-picker-item" [class.active]="tf.id === timeframeId" (click)="selectMobileTimeframe(tf.id)">
+                  <span>{{ tf.tf }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="ml-bottom">
+          <div class="ml-edge-gap"></div>
+          <div class="ml-side ml-side-sell">
+            @for (lev of leverageSellOptions; track lev) {
+              <button type="button" class="ml-lev-btn ml-lev-sell" [disabled]="!canSell(b)" (click)="sell(b, lev)" [title]="leverageTitle(lev)">{{ lev }}x</button>
+            }
+          </div>
+
+          <div class="ml-main-buttons">
+            <button type="button" class="ml-big ml-big-sell" [class.ml-big-close]="b.position === 'long'" [class.ml-btn-flash]="!!b.sellBtnFlash" [disabled]="!canSell(b)" (click)="sell(b)">
+              <span class="ml-big-main">{{ b.position === 'long' ? 'Закрыть' : 'Продать' }}</span>
+              <span class="ml-big-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : '1x · 10% депозита' }}</span>
+            </button>
+            <button type="button" class="ml-big ml-big-buy" [class.ml-big-close]="b.position === 'short'" [class.ml-btn-flash]="!!b.buyBtnFlash" [disabled]="!canBuy(b)" (click)="buy(b)">
+              <span class="ml-big-main">{{ b.position === 'short' ? 'Закрыть' : 'Купить' }}</span>
+              <span class="ml-big-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : '1x · 10% депозита' }}</span>
+            </button>
+          </div>
+
+          <div class="ml-side ml-side-buy">
+            @for (lev of leverageBuyOptions; track lev) {
+              <button type="button" class="ml-lev-btn ml-lev-buy" [disabled]="!canBuy(b)" (click)="buy(b, lev)" [title]="leverageTitle(lev)">{{ lev }}x</button>
+            }
+          </div>
+          <div class="ml-edge-gap ml-edge-gap-right">
+            <button type="button" class="ml-close-all" (click)="closeAllPositions()" title="Закрыть все позиции" aria-label="Закрыть все позиции">✕<span class="ml-close-all-text">закр. все</span></button>
+          </div>
+        </div>
+
+        @if (mobileMenuOpen) {
+          <div class="ml-sheet-backdrop" (click)="mobileMenuOpen = false"></div>
+          <div class="ml-menu card">
+            <div class="ml-sheet-head">
+              <strong>Меню</strong>
+              <button type="button" class="ml-icon-btn" (click)="mobileMenuOpen = false">✕</button>
+            </div>
+            <div class="ml-sheet-body">
+              <div class="ml-menu-section">
+                <button type="button" class="ml-menu-btn ml-menu-wide ml-menu-reset" (click)="resetMobileView()">Сброс вида по умолчанию</button>
+              </div>
+
+              <div class="ml-menu-section">
+                <div class="ml-menu-title">Управление · {{ b.securityName }}</div>
+                <div class="ml-menu-row">
+                  <button type="button" class="ml-menu-primary" (click)="onStartPauseClick(b)" [disabled]="b.loading">{{ startPauseLabel(b) }}</button>
+                  <button type="button" class="ml-menu-btn" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сначала</button>
+                </div>
+                <div class="ml-menu-note">{{ b.started ? (b.playing ? 'Идёт прокрутка' : 'Пауза') : 'Тренировка не начата' }} · {{ b.playIndex }} / {{ b.allCandles.length }} свечей</div>
+              </div>
+
+              <div class="ml-menu-section">
+                <div class="ml-menu-title">Сигналы</div>
+                <div class="ml-menu-signals">
+                  <div class="ml-menu-signal">
+                    <button type="button" class="ml-menu-btn" [class.active]="signalTpAuto" (click)="signalTpAuto = !signalTpAuto">TP {{ signalTpAuto ? 'вкл' : 'выкл' }}</button>
+                    <input type="number" step="0.1" min="0" [(ngModel)]="signalTpPct" title="Тейк-профит, %" />
+                  </div>
+                  <div class="ml-menu-signal">
+                    <button type="button" class="ml-menu-btn" [class.active]="signalSlAuto" (click)="signalSlAuto = !signalSlAuto">SL {{ signalSlAuto ? 'вкл' : 'выкл' }}</button>
+                    <input type="number" step="0.1" min="0" [(ngModel)]="signalSlPct" title="Стоп-лосс, %" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="ml-menu-section">
+                <div class="ml-menu-title">Параметры</div>
+                <div class="ml-menu-grid">
+                  <label class="ml-menu-field"><span>Комис. %</span><input type="number" step="0.01" min="0" [(ngModel)]="commissionPct" /></label>
+                  <label class="ml-menu-field"><span>Задерж., с</span><input type="number" step="1" min="0" [(ngModel)]="executionDelaySec" [disabled]="battleMode" /></label>
+                  <label class="ml-menu-field"><span>Доля деп., %</span><input type="number" step="0.1" min="0.01" list="mobileDepositFractionList" [(ngModel)]="depositFraction" /></label>
+                  <datalist id="mobileDepositFractionList">
+                    @for (opt of depositFractionOptions; track opt) { <option [value]="opt"></option> }
+                  </datalist>
+                </div>
+              </div>
+
+              <div class="ml-menu-section">
+                <div class="ml-menu-title">Индикаторы / сделки / бой</div>
+                <div class="ml-menu-row">
+                  <button type="button" class="ml-menu-btn" (click)="toggleMobileDetails()">Индикаторы и сделки</button>
+                  <button type="button" class="ml-menu-btn" (click)="toggleBattlePicker()" [class.active]="battleMode">{{ battleMode ? 'Бой включён' : 'Режим боя' }}</button>
+                </div>
+              </div>
+
+              <div class="ml-menu-section">
+                <div class="ml-menu-title">Выход</div>
+                <button type="button" class="ml-menu-btn ml-menu-wide" (click)="exitFullscreenMode()">Выйти из полноэкранного режима</button>
+              </div>
+            </div>
+          </div>
+        }
+
+        @if (mobileDetailsOpen) {
+          <div class="ml-sheet-backdrop" (click)="mobileDetailsOpen = false"></div>
+          <div class="ml-details card">
+            <div class="ml-sheet-head">
+              <strong>Индикаторы и сделки · {{ b.securityName }}</strong>
+              <button type="button" class="ml-icon-btn" (click)="mobileDetailsOpen = false">✕</button>
+            </div>
+            <div class="ml-sheet-body">
+              <ng-container *ngTemplateOutlet="blockDetailsBody; context: { $implicit: b }"></ng-container>
+            </div>
+          </div>
+        }
       </div>
-      <div class="fs-speed" [class.disabled]="battleMode">
-        <span class="fs-speed-label">Скорость</span>
-        <button type="button" class="speed-btn" (click)="speedDown()" [disabled]="battleMode">−</button>
-        <span class="fs-speed-val">{{ speedMs / 1000 }}с</span>
-        <button type="button" class="speed-btn" (click)="speedUp()" [disabled]="battleMode">+</button>
+    } @else {
+      <div class="ml-empty card">
+        <div class="empty-title">Нет добавленных бумаг</div>
+        <div class="empty-sub">Выйдите из полноэкранного режима и добавьте бумагу.</div>
+        <button type="button" class="fs-exit-btn" (click)="exitFullscreenMode()">Выйти из полноэкрана</button>
       </div>
-    </div>
+    }
   }
 
   @if (!fullscreen) {
@@ -259,7 +456,8 @@
     <div class="trainer-error card">{{ loadingError }}</div>
   }
 
-  <div class="blocks-wrap" [class.fs-blocks]="fullscreen">
+  @if (!fullscreen) {
+  <div class="blocks-wrap">
     @for (b of blocks; track trackByBlock($index, b)) {
       <div class="block-card card" [class.battle-real]="isBattleReal" [class.battle-fake]="isBattleFake">
         <div class="block-head">
@@ -375,52 +573,57 @@
             </span>
           </summary>
           <div class="block-details-body">
-            <div class="details-grid">
-              <div class="details-left">
-                <div class="ind-add-row">
-                  <select class="ind-select" [(ngModel)]="b.addIndicatorType" (change)="onIndicatorTypeChange(b)" [title]="indicatorHint(b.addIndicatorType)">
-                    @for (d of indicatorDefs; track d.code) { <option [value]="d.code" [title]="indicatorHint(d.code)">{{ d.name }}</option> }
-                  </select>
-                  @if (indicatorHasPeriod(b.addIndicatorType)) {
-                    <input class="ind-period" type="number" min="2" max="500" [(ngModel)]="b.addIndicatorPeriod" />
-                  }
-                  @if (indicatorHasDegree(b.addIndicatorType)) {
-                    <input class="ind-period" type="number" min="1" max="3" [(ngModel)]="b.addIndicatorDegree" title="Степень полинома" />
-                  }
-                  @if (indicatorHasAtrPeriod(b.addIndicatorType)) {
-                    <input class="ind-period" type="number" min="1" max="500" [(ngModel)]="b.addIndicatorAtrPeriod" title="Период ATR" />
-                  }
-                  @if (indicatorHasWidthK(b.addIndicatorType)) {
-                    <input class="ind-period" type="number" min="0" step="0.05" [(ngModel)]="b.addIndicatorWidthK" title="Ширина канала, k·ATR" />
-                  }
-                  <button type="button" class="btn-ind-add" (click)="addIndicator(b)">Добавить</button>
-                </div>
-              </div>
-              <div class="details-right">
-                <div class="trades-mini-title">Сделки ({{ b.trades.length }})</div>
-                <div class="trades-mini-list">
-                  @for (t of b.trades.slice(0, 30); track trackByTrade($index, t)) {
-                    <div class="trade-mini-row">
-                      <span class="tm-side" [class.side-long]="t.side === 'long'" [class.side-short]="t.side === 'short'">{{ t.side === 'long' ? 'L' : 'S' }}</span>
-                      <span class="tm-dt">{{ t.closeDt | date:'dd.MM HH:mm' }}</span>
-                      <span class="tm-pnl" [ngClass]="pnlClass(t.pnl)">{{ formatPnl(t.pnl) }}</span>
-                      <span class="tm-pct" [ngClass]="pnlClass(t.pnlPct)">{{ formatPct(t.pnlPct) }}</span>
-                    </div>
-                  }
-                  @if (b.trades.length === 0) { <div class="trades-mini-empty">Сделок пока нет</div> }
-                </div>
-              </div>
-            </div>
+            <ng-container *ngTemplateOutlet="blockDetailsBody; context: { $implicit: b }"></ng-container>
           </div>
         </details>
       </div>
     }
 
-    @if (blocks.length === 0 && !fullscreen) {
+    @if (blocks.length === 0) {
       <div class="empty-state card">
         <div class="empty-title">Нет добавленных бумаг</div>
         <div class="empty-sub">Выберите бумагу выше и нажмите «+ Добавить бумагу». После этого появится блок с графиком и кнопками Купить/Продать/Начать.</div>
       </div>
     }
   </div>
+  }
+
+  <ng-template #blockDetailsBody let-b>
+    <div class="details-grid">
+      <div class="details-left">
+        <div class="ind-add-row">
+          <select class="ind-select" [(ngModel)]="b.addIndicatorType" (change)="onIndicatorTypeChange(b)" [title]="indicatorHint(b.addIndicatorType)">
+            @for (d of indicatorDefs; track d.code) { <option [value]="d.code" [title]="indicatorHint(d.code)">{{ d.name }}</option> }
+          </select>
+          @if (indicatorHasPeriod(b.addIndicatorType)) {
+            <input class="ind-period" type="number" min="2" max="500" [(ngModel)]="b.addIndicatorPeriod" />
+          }
+          @if (indicatorHasDegree(b.addIndicatorType)) {
+            <input class="ind-period" type="number" min="1" max="3" [(ngModel)]="b.addIndicatorDegree" title="Степень полинома" />
+          }
+          @if (indicatorHasAtrPeriod(b.addIndicatorType)) {
+            <input class="ind-period" type="number" min="1" max="500" [(ngModel)]="b.addIndicatorAtrPeriod" title="Период ATR" />
+          }
+          @if (indicatorHasWidthK(b.addIndicatorType)) {
+            <input class="ind-period" type="number" min="0" step="0.05" [(ngModel)]="b.addIndicatorWidthK" title="Ширина канала, k·ATR" />
+          }
+          <button type="button" class="btn-ind-add" (click)="addIndicator(b)">Добавить</button>
+        </div>
+      </div>
+      <div class="details-right">
+        <div class="trades-mini-title">Сделки ({{ b.trades.length }})</div>
+        <div class="trades-mini-list">
+          @for (t of b.trades.slice(0, 30); track trackByTrade($index, t)) {
+            <div class="trade-mini-row">
+              <span class="tm-side" [class.side-long]="t.side === 'long'" [class.side-short]="t.side === 'short'">{{ t.side === 'long' ? 'L' : 'S' }}</span>
+              <span class="tm-dt">{{ t.closeDt | date:'dd.MM HH:mm' }}</span>
+              <span class="tm-pnl" [ngClass]="pnlClass(t.pnl)">{{ formatPnl(t.pnl) }}</span>
+              <span class="tm-pct" [ngClass]="pnlClass(t.pnlPct)">{{ formatPct(t.pnlPct) }}</span>
+            </div>
+          }
+          @if (b.trades.length === 0) { <div class="trades-mini-empty">Сделок пока нет</div> }
+        </div>
+      </div>
+    </div>
+  </ng-template>
 </div>

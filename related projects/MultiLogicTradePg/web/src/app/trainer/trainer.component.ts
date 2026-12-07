@@ -142,7 +142,7 @@ interface TrainerBlock {
   lastAnnualPct: number | null;
   tradeMarkers: ChartTradeMarker[];
   signalMarkers: ChartTradeMarker[];
-  pendingOrder: { side: 'long' | 'short'; action: 'open' | 'close'; requestedDt: string; executeAtMs: number; fillPrice: number } | null;
+  pendingOrder: { side: 'long' | 'short'; action: 'open' | 'close'; requestedDt: string; executeAtMs: number; fillPrice: number; leverage?: number } | null;
   executionDelaySumSec: number;
   executionDelayCount: number;
   playbackStartDt: string | null;
@@ -325,8 +325,52 @@ export class TrainerComponent implements OnInit, OnDestroy {
   blocks: TrainerBlock[] = [];
   fullscreen = false;
 
+  // ---- мобильная альбомная раскладка (полный экран и HTML-экспорт) ----
+  /** Активный блок в мобильной раскладке: один график и одни кнопки на экране. */
+  activeBlockId: string | null = null;
+  mobileMenuOpen = false;
+  mobileDetailsOpen = false;
+  mobileBlockPickerOpen = false;
+  /** Плечо кнопок быстрой торговли: 1x = базовая доля депозита (по умолчанию 1/10). */
+  readonly leverageOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  /** Продажа (слева): большие плечи дальше от центра => ближе к левому краю. */
+  readonly leverageSellOptions = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+  /** Покупка (справа): большие плечи дальше от центра => ближе к правому краю. */
+  readonly leverageBuyOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 } };
+  private readonly mobileLayoutKey = 'ml-trainer-mobile-layout-v2';
+  mobileTfPickerOpen = false;
+  private widgetDrag: {
+    key: 'total' | 'annual' | 'paper' | 'tf';
+    startX: number;
+    startY: number;
+    baseX: number;
+    baseY: number;
+    rect: DOMRect;
+    moved: boolean;
+  } | null = null;
+  private suppressWidgetClick = false;
+
+  get activeBlock(): TrainerBlock | null {
+    const found = this.blocks.find((b) => b.id === this.activeBlockId);
+    return found ?? this.blocks[0] ?? null;
+  }
+
+  selectActiveBlock(id: string): void {
+    if (!this.blocks.some((b) => b.id === id)) return;
+    this.activeBlockId = id;
+    this.mobileBlockPickerOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  selectMobileTimeframe(tfId: number): void {
+    this.mobileTfPickerOpen = false;
+    this.onTimeframeChange(tfId);
+  }
+
   async enterFullscreen(): Promise<void> {
     this.fullscreen = true;
+    if (!this.activeBlockId) this.activeBlockId = this.blocks[0]?.id ?? null;
     this.cdr.markForCheck();
     try {
       const root = this.el.nativeElement.querySelector('.trainer-page') as HTMLElement | null;
@@ -355,11 +399,217 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ---- мобильная раскладка: меню, виджеты, скорость ----
+  toggleMobileMenu(): void {
+    this.mobileMenuOpen = !this.mobileMenuOpen;
+    if (this.mobileMenuOpen) { this.mobileDetailsOpen = false; this.mobileBlockPickerOpen = false; this.mobileTfPickerOpen = false; }
+    this.cdr.markForCheck();
+  }
+
+  toggleMobileDetails(): void {
+    this.mobileDetailsOpen = !this.mobileDetailsOpen;
+    if (this.mobileDetailsOpen) { this.mobileMenuOpen = false; this.mobileBlockPickerOpen = false; this.mobileTfPickerOpen = false; }
+    this.cdr.markForCheck();
+  }
+
+  toggleMobileBlockPicker(): void {
+    this.mobileBlockPickerOpen = !this.mobileBlockPickerOpen;
+    if (this.mobileBlockPickerOpen) { this.mobileMenuOpen = false; this.mobileDetailsOpen = false; this.mobileTfPickerOpen = false; }
+    this.cdr.markForCheck();
+  }
+
+  toggleMobileTfPicker(): void {
+    this.mobileTfPickerOpen = !this.mobileTfPickerOpen;
+    if (this.mobileTfPickerOpen) { this.mobileMenuOpen = false; this.mobileDetailsOpen = false; this.mobileBlockPickerOpen = false; }
+    this.cdr.markForCheck();
+  }
+
+  timeframeLabel(tfId: number | null): string {
+    const tf = this.timeframes.find((t) => t.id === tfId);
+    return tf?.tf ?? '—';
+  }
+
+  get speedSliderIndex(): number {
+    const idx = this.speedOptions.findIndex((o) => o.value === this.speedMs);
+    return idx < 0 ? 0 : idx;
+  }
+
+  get speedMsLabel(): string {
+    return this.speedOptions.find((o) => o.value === this.speedMs)?.label ?? `${this.speedMs} мс`;
+  }
+
+  onSpeedSliderInput(event: Event): void {
+    if (this.battleMode) return;
+    const idx = Number((event.target as HTMLInputElement).value);
+    const option = this.speedOptions[Math.max(0, Math.min(this.speedOptions.length - 1, idx))];
+    if (!option) return;
+    this.speedMs = option.value;
+    this.onSpeedChange();
+    this.cdr.markForCheck();
+  }
+
+  leverageTitle(leverage: number): string {
+    const pct = Math.min(1, this.normalizedDepositFraction() * Math.max(1, leverage)) * 100;
+    return `${leverage}x · ${pct.toFixed(pct >= 10 ? 0 : 1)}% депозита`;
+  }
+
+  get activeCandleTimeLabel(): string {
+    const b = this.activeBlock;
+    const dt = b ? this.currentDt(b) : null;
+    if (!dt) return '—';
+    const d = new Date(dt);
+    if (Number.isNaN(d.getTime())) return String(dt);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    return `${dd}.${mo} ${hh}:${mm}`;
+  }
+
+  get candleTimeBarStyle(): Record<string, string> {
+    const b = this.activeBlock;
+    const dt = b ? this.currentDt(b) : null;
+    if (!dt) return {};
+    const d = new Date(dt);
+    if (Number.isNaN(d.getTime())) return {};
+    const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+    const keys: Array<[number, number, number, number]> = [
+      [0, 15, 35, 71], [4, 22, 51, 95], [5.5, 70, 110, 170], [7, 255, 214, 102],
+      [12, 255, 247, 178], [17, 255, 214, 102], [19, 70, 110, 170], [21, 22, 51, 95], [24, 15, 35, 71],
+    ];
+    const hour = ((h % 24) + 24) % 24;
+    let a = keys[0];
+    let c = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (hour >= keys[i][0] && hour <= keys[i + 1][0]) { a = keys[i]; c = keys[i + 1]; break; }
+    }
+    const span = c[0] - a[0] || 1;
+    const t = Math.max(0, Math.min(1, (hour - a[0]) / span));
+    const s = t * t * (3 - 2 * t);
+    const r = Math.round(a[1] + (c[1] - a[1]) * s);
+    const g = Math.round(a[2] + (c[2] - a[2]) * s);
+    const bl = Math.round(a[3] + (c[3] - a[3]) * s);
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * bl) / 255;
+    return {
+      background: `rgb(${r},${g},${bl})`,
+      color: lum > 0.62 ? '#1e293b' : '#f8fafc',
+      borderColor: lum > 0.62 ? 'rgba(15,23,42,.18)' : 'rgba(255,255,255,.22)',
+    };
+  }
+
+  private loadMobileLayout(): void {
+    try {
+      const raw = localStorage.getItem(this.mobileLayoutKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as any;
+      const keys = ['total', 'annual', 'paper', 'tf'] as const;
+      for (const key of keys) {
+        const p = parsed?.[key];
+        if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+          this.widgetPos[key] = {
+            x: Math.max(0, Math.min(90, Number(p.x))),
+            y: Math.max(0, Math.min(90, Number(p.y))),
+          };
+        }
+      }
+    } catch { /* повреждённое сохранение не ломает тренер */ }
+  }
+
+  private saveMobileLayout(): void {
+    try { localStorage.setItem(this.mobileLayoutKey, JSON.stringify(this.widgetPos)); } catch { /* ignore */ }
+  }
+
+  resetMobileView(): void {
+    this.widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 } };
+    this.widgetDrag = null;
+    this.mobileMenuOpen = false;
+    this.mobileDetailsOpen = false;
+    this.mobileBlockPickerOpen = false;
+    this.mobileTfPickerOpen = false;
+    this.activeBlockId = this.blocks[0]?.id ?? null;
+    try { localStorage.removeItem(this.mobileLayoutKey); } catch { /* ignore */ }
+    this.cdr.markForCheck();
+  }
+
+  startWidgetDrag(event: PointerEvent, key: 'total' | 'annual' | 'paper' | 'tf'): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const host = (event.currentTarget as HTMLElement).closest('.ml-top') as HTMLElement | null;
+    if (!host) return;
+    const pos = this.widgetPos[key];
+    this.widgetDrag = {
+      key,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseX: pos.x,
+      baseY: pos.y,
+      rect: host.getBoundingClientRect(),
+      moved: false,
+    };
+  }
+
+  onWidgetClick(event: MouseEvent, action: 'paper' | 'tf'): void {
+    if (this.suppressWidgetClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.suppressWidgetClick = false;
+      return;
+    }
+    if (action === 'paper') this.toggleMobileBlockPicker();
+    else this.toggleMobileTfPicker();
+  }
+
+  @HostListener('document:pointermove', ['$event'])
+  onWidgetDragMove(event: PointerEvent): void {
+    const drag = this.widgetDrag;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+    drag.moved = true;
+    this.suppressWidgetClick = true;
+    const xPct = drag.baseX + (dx / Math.max(1, drag.rect.width)) * 100;
+    const yPct = drag.baseY + (dy / Math.max(1, drag.rect.height)) * 100;
+    this.widgetPos[drag.key] = {
+      x: Math.max(0, Math.min(92, xPct)),
+      y: Math.max(0, Math.min(92, yPct)),
+    };
+    this.cdr.markForCheck();
+  }
+
+  @HostListener('document:pointerup')
+  @HostListener('document:pointercancel')
+  onWidgetDragEnd(): void {
+    if (!this.widgetDrag) return;
+    if (this.widgetDrag.moved) {
+      this.suppressWidgetClick = true;
+      this.saveMobileLayout();
+      setTimeout(() => { this.suppressWidgetClick = false; }, 0);
+    }
+    this.widgetDrag = null;
+  }
+
+  async closeAllPositions(): Promise<void> {
+    for (const b of this.blocks) {
+      if (b.position === 'flat') { b.pendingOrder = null; continue; }
+      if (this.battleMode) {
+        await this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy');
+        continue;
+      }
+      const price = this.currentPrice(b);
+      const dt = this.currentDt(b);
+      if (price == null || dt == null) continue;
+      b.pendingOrder = null;
+      this.closePosition(b, price, dt);
+    }
+    this.cdr.markForCheck();
+  }
+
   readonly indicatorDefs = INDICATOR_DEFS;
   private readonly palette = ['#f59e0b', '#8b5cf6', '#06b6d4', '#22c55e', '#ef4444', '#3b82f6', '#ec4899', '#14b8a6', '#84cc16'];
   private subs: Subscription[] = [];
 
   ngOnInit(): void {
+    this.loadMobileLayout();
     this.loadLookups();
     this.loadSecurityUsage();
     this.loadLogicOptions();
@@ -385,6 +635,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.mobileMenuOpen) { this.mobileMenuOpen = false; this.cdr.markForCheck(); return; }
+    if (this.mobileDetailsOpen) { this.mobileDetailsOpen = false; this.cdr.markForCheck(); return; }
+    if (this.mobileBlockPickerOpen) { this.mobileBlockPickerOpen = false; this.cdr.markForCheck(); return; }
+    if (this.mobileTfPickerOpen) { this.mobileTfPickerOpen = false; this.cdr.markForCheck(); return; }
     if (this.fullscreen) this.fullscreen = false;
   }
 
@@ -527,6 +781,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (this.addSecurityId == null) return;
     const block = createBlock(this.addSecurityId, this.securityDisplayName(this.addSecurityId));
     this.blocks = [...this.blocks, block];
+    this.activeBlockId = block.id;
+    this.securityPickerOpen = false;
+    this.mobileBlockPickerOpen = false;
     this.cdr.markForCheck();
     void this.startBlock(block);
   }
@@ -535,6 +792,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (block.started && !this.battleMode) this.saveSession(block);
     this.stopBlockTimer(block);
     this.blocks = this.blocks.filter((b) => b.id !== block.id);
+    if (this.activeBlockId === block.id) this.activeBlockId = this.blocks[0]?.id ?? null;
     this.cdr.markForCheck();
   }
 
@@ -784,6 +1042,26 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  onChartScrub(b: TrainerBlock, deltaBars: number): void {
+    if (!b.started || b.allCandles.length === 0 || !Number.isFinite(deltaBars) || deltaBars === 0) return;
+    const next = Math.max(0, Math.min(b.allCandles.length, b.playIndex + deltaBars));
+    if (next === b.playIndex) return;
+    b.playIndex = next;
+    b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+    this.rebuildIndicators(b);
+    this.tryExecutePendingOrder(b);
+    this.maybeAutoCloseBySignal(b);
+    this.maybeAutoTradeByLogicSignals(b);
+    if (b.playIndex >= b.allCandles.length) {
+      b.finished = true;
+      this.stopPlayback(b);
+      this.flushPendingOrder(b);
+    } else if (b.finished) {
+      b.finished = false;
+    }
+    this.cdr.markForCheck();
+  }
+
   async onStartPauseClick(b: TrainerBlock): Promise<void> {
     if (!b.started || b.finished) {
       await this.startBlock(b);
@@ -930,10 +1208,15 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return this.nominalDeposit;
   }
 
-  orderQty(b: TrainerBlock): number {
+  private leveragedFraction(leverage = 1): number {
+    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
+    return Math.min(1, this.normalizedDepositFraction() * lev);
+  }
+
+  orderQty(b: TrainerBlock, leverage = 1): number {
     const price = this.currentPrice(b);
     if (price == null || price <= 0) return 0;
-    const frac = this.normalizedDepositFraction();
+    const frac = this.leveragedFraction(leverage);
     if (this.battleMode) {
       const bal = this.battleAccountBalance;
       if (bal == null || bal <= 0) return 0;
@@ -942,8 +1225,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return Math.max(1, Math.floor((this.nominalDeposit * frac) / price));
   }
 
-  battleQty(b: TrainerBlock): number {
-    return this.orderQty(b);
+  battleQty(b: TrainerBlock, leverage = 1): number {
+    return this.orderQty(b, leverage);
   }
 
   async enterBattle(): Promise<void> {
@@ -1164,6 +1447,24 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return count > 0 ? sum / count : null;
   }
 
+  pnlWidgetScale(value: number | null, mode: 'money' | 'pct'): number {
+    const abs = Math.abs(Number(value));
+    if (!Number.isFinite(abs) || abs <= 0) return 1;
+    const ref = mode === 'pct' ? 30 : Math.max(1, this.depositBase() * 0.2);
+    const t = Math.max(0, Math.min(1, abs / ref));
+    return 1 + t * 0.5;
+  }
+
+  pnlWidgetStyle(value: number | null, mode: 'money' | 'pct'): Record<string, string> {
+    const scale = this.pnlWidgetScale(value, mode);
+    return {
+      'font-size': `${Math.round(18 * scale)}px`,
+      'padding-top': `${Math.round(2 + (scale - 1) * 8)}px`,
+      'padding-bottom': `${Math.round(2 + (scale - 1) * 8)}px`,
+      'line-height': '1.05',
+    };
+  }
+
   // ---- trading ----
   canBuy(b: TrainerBlock): boolean {
     if (this.battleMode) {
@@ -1195,30 +1496,34 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return `${actionText}: исполнение через ~${leftSec} сек`;
   }
 
-  buy(b: TrainerBlock): void {
+  buy(b: TrainerBlock, leverage = 1): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canBuy(b) || price == null || dt == null) return;
-    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy'); return; }
+    this.playTradeSound('buy');
+    this.flashTradeButton(b, 'buy');
+    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy', leverage); return; }
     if (b.position === 'long') { this.queueOrExecute(b, 'short', 'close', dt); return; }
     const action = b.position === 'short' ? 'close' : 'open';
-    this.queueOrExecute(b, 'long', action, dt);
+    this.queueOrExecute(b, 'long', action, dt, leverage);
   }
 
-  sell(b: TrainerBlock): void {
+  sell(b: TrainerBlock, leverage = 1): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canSell(b) || price == null || dt == null) return;
-    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'short' ? 'buy' : 'sell'); return; }
+    this.playTradeSound('sell');
+    this.flashTradeButton(b, 'sell');
+    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'short' ? 'buy' : 'sell', leverage); return; }
     if (b.position === 'short') { this.queueOrExecute(b, 'long', 'close', dt); return; }
     const action = b.position === 'long' ? 'close' : 'open';
-    this.queueOrExecute(b, 'short', action, dt);
+    this.queueOrExecute(b, 'short', action, dt, leverage);
   }
 
-  private async placeBattleTrade(b: TrainerBlock, direction: 'buy' | 'sell'): Promise<void> {
+  private async placeBattleTrade(b: TrainerBlock, direction: 'buy' | 'sell', leverage = 1): Promise<void> {
     const acc = this.selectedBattleAccount;
     const priceNow = this.currentPrice(b);
     if (!acc || !b.securityId || priceNow == null) return;
     const isClose = (direction === 'buy' && b.position === 'short') || (direction === 'sell' && b.position === 'long');
-    const qty = isClose && b.battlePositionQty > 0 ? b.battlePositionQty : this.battleQty(b);
+    const qty = isClose && b.battlePositionQty > 0 ? b.battlePositionQty : this.battleQty(b, leverage);
     if (qty <= 0) {
       b.loadingError = 'Недостаточно средств или объёма для сделки при заданном проценте депозита.';
       this.cdr.markForCheck();
@@ -1277,16 +1582,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (!Number.isFinite(nextOpen) || nextOpen <= 0) return closeCur;
     return closeCur + (nextOpen - closeCur) * ratio;
   }
-  private queueOrExecute(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', dt: string): void {
+  private queueOrExecute(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', dt: string, leverage = 1): void {
     const delaySec = Math.max(0, Number(this.executionDelaySec) || 0);
     const closeCur = this.currentPrice(b);
     const curDt = this.currentDt(b);
     if (closeCur == null || curDt == null) return;
     const fillPrice = this.calcSlipFillPrice(b, closeCur, delaySec);
-    if (delaySec <= 0) { this.executeOrder(b, side, action, fillPrice, curDt, dt); return; }
+    if (delaySec <= 0) { this.executeOrder(b, side, action, fillPrice, curDt, dt, leverage); return; }
     const nowMs = dtToMs(dt);
-    if (!Number.isFinite(nowMs) || nowMs <= 0) { this.executeOrder(b, side, action, fillPrice, curDt, dt); return; }
-    b.pendingOrder = { side, action, requestedDt: dt, executeAtMs: nowMs + delaySec * 1000, fillPrice };
+    if (!Number.isFinite(nowMs) || nowMs <= 0) { this.executeOrder(b, side, action, fillPrice, curDt, dt, leverage); return; }
+    b.pendingOrder = { side, action, requestedDt: dt, executeAtMs: nowMs + delaySec * 1000, fillPrice, leverage };
     this.cdr.markForCheck();
   }
   private tryExecutePendingOrder(b: TrainerBlock): void {
@@ -1297,7 +1602,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (nowMs >= p.executeAtMs) {
       b.pendingOrder = null;
       const fillPrice = Number.isFinite(p.fillPrice) ? p.fillPrice : (this.currentPrice(b) ?? NaN);
-      if (Number.isFinite(fillPrice)) this.executeOrder(b, p.side, p.action, fillPrice, dt, p.requestedDt);
+      if (Number.isFinite(fillPrice)) this.executeOrder(b, p.side, p.action, fillPrice, dt, p.requestedDt, p.leverage ?? 1);
     }
   }
   private flushPendingOrder(b: TrainerBlock): void {
@@ -1305,9 +1610,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (!p || dt == null) return;
     b.pendingOrder = null;
     const fillPrice = Number.isFinite(p.fillPrice) ? p.fillPrice : (this.currentPrice(b) ?? NaN);
-    if (Number.isFinite(fillPrice)) this.executeOrder(b, p.side, p.action, fillPrice, dt, p.requestedDt);
+    if (Number.isFinite(fillPrice)) this.executeOrder(b, p.side, p.action, fillPrice, dt, p.requestedDt, p.leverage ?? 1);
   }
-  private executeOrder(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', price: number, dt: string, requestedDt: string): void {
+  private executeOrder(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', price: number, dt: string, requestedDt: string, leverage = 1): void {
     const reqMs = dtToMs(requestedDt); const execMs = dtToMs(dt);
     if (Number.isFinite(reqMs) && Number.isFinite(execMs) && execMs >= reqMs) {
       b.executionDelaySumSec += (execMs - reqMs) / 1000;
@@ -1320,8 +1625,39 @@ export class TrainerComponent implements OnInit, OnDestroy {
       this.closePosition(b, price, dt);
     } else {
       if (b.position !== 'flat') return;
-      this.openPosition(b, side, price, dt, this.orderQty(b));
+      this.openPosition(b, side, price, dt, this.orderQty(b, leverage));
     }
+  }
+
+  private playTradeSound(kind: 'buy' | 'sell'): void {
+    try {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = kind === 'buy' ? 880 : 520;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+      osc.onended = () => { try { void ctx.close(); } catch { /* ignore */ } };
+    } catch { /* no audio */ }
+  }
+
+  private flashTradeButton(b: TrainerBlock, which: 'buy' | 'sell'): void {
+    const flash = { text: null as string | null };
+    if (which === 'buy') b.buyBtnFlash = flash; else b.sellBtnFlash = flash;
+    this.cdr.markForCheck();
+    setTimeout(() => {
+      if (which === 'buy') { if (b.buyBtnFlash === flash) b.buyBtnFlash = null; }
+      else { if (b.sellBtnFlash === flash) b.sellBtnFlash = null; }
+      this.cdr.markForCheck();
+    }, 260);
   }
 
   private flashButton(b: TrainerBlock, which: 'buy' | 'sell', text: string | null = null): void {
@@ -2742,13 +3078,18 @@ export class TrainerComponent implements OnInit, OnDestroy {
           this.exportProgress = Math.round(secBaseProgress + secSlice * (0.6 + 0.4 * ((i + 1) / Math.max(1, tfs.length))));
         }
 
-        if (includedTfs.length > 0) {
+        {
+          const tfsMeta = tfs.map(tf => ({ id: tf.id, tf: tf.tf, sec: tf.sec }));
+          const usableTfs = includedTfs.length > 0 ? includedTfs : tfsMeta;
           const defaultTfId = this.timeframeId ?? this.timeframes[0]?.id ?? null;
           securities.push({
             id: secId, name: secName, exchangeName,
-            timeframes: includedTfs, byTf,
-            defaultTfId: includedTfs.some(t => t.id === defaultTfId) ? defaultTfId : includedTfs[0].id,
+            timeframes: usableTfs, byTf,
+            defaultTfId: usableTfs.some(t => t.id === defaultTfId) ? defaultTfId : (usableTfs[0]?.id ?? null),
           });
+          if (includedTfs.length === 0) {
+            this.exportProtocol.push({ securityId: secId, securityName: secName, timeframe: '-', loaded: 0, cap: 0, status: 'none', note: 'Нет загруженных свечей, бумага добавлена в экспорт для диагностики' });
+          }
         }
       }
 
