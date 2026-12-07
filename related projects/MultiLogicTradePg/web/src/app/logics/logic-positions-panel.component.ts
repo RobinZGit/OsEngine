@@ -179,8 +179,9 @@ export class LogicPositionsPanelComponent implements OnChanges {
   @Input() trades: LogicTradeRow[] = [];
 
   /**
-   * Финрез/комиссия из той же сводки, что колонка «Финрез теста» (/pnl-summary).
+   * Финрез/комиссия из той же сводки, что колонки «Финрез теста»/«Финрез» (/pnl-summary).
    * Если заданы — шапка панели совпадает с главной таблицей (даже пока сделки ещё грузятся).
+   * Для live это особенно важно: список сделок панели ограничен 200, а сводка — по всем сделкам.
    */
   @Input() summaryFinancialResult: number | null = null;
   @Input() summaryCommission: number | null = null;
@@ -920,16 +921,17 @@ export class LogicPositionsPanelComponent implements OnChanges {
   }
 
   displayFinancialResult(): number {
-    // Тест: та же цифра, что колонка «Финрез теста» (pnl-summary по run_id).
-    // Fallback — сумма загруженных сделок панели.
-    if (this.isTest && this.summaryFinancialResult != null && Number.isFinite(this.summaryFinancialResult)) {
+    // Шапка панели = колонка главной таблицы (/pnl-summary) в обоих режимах:
+    // тест — последний прогон, бой — все боевые сделки. Fallback — сумма загруженных
+    // сделок (live-список ограничен 200, поэтому без сводки цифры расходятся).
+    if (this.summaryFinancialResult != null && Number.isFinite(this.summaryFinancialResult)) {
       return Number(this.summaryFinancialResult);
     }
     return this.totalFinancialResult();
   }
 
   displayCommission(): number {
-    if (this.isTest && this.summaryCommission != null && Number.isFinite(this.summaryCommission)) {
+    if (this.summaryCommission != null && Number.isFinite(this.summaryCommission)) {
       return Number(this.summaryCommission);
     }
     return this.totalCommission();

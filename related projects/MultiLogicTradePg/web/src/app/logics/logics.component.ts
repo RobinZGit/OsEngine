@@ -3084,6 +3084,12 @@ export class LogicsComponent implements OnInit, OnDestroy {
     return Number(row.financial_result);
   }
 
+  combatCommission(logicId: number): number | null {
+    const row = this.combatPnlByLogic.get(logicId);
+    if (!row) return null;
+    return Number(row.commission) || 0;
+  }
+
   combatFinancialResultTitle(logicId: number): string {
     const row = this.combatPnlByLogic.get(logicId);
     if (!row) return '';
