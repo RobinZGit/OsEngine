@@ -5800,6 +5800,199 @@ $$;
 COMMENT ON FUNCTION calc_ind_poly(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, TIMESTAMP, INTEGER) IS
 'Скаляр POLY на баре — через calc_ind_poly_array';
 
+-- ========== TRIG: тригонометрическая (усечённый ряд Фурье) аппроксимация, degree(harmonics)=1..5 ==========
+-- Как POLY: окно lookback, канал width_k*ATR(Wilder), SLOPE в градусах как KELTNER/POLY:
+-- atan2(Mid[i]-Mid[i-period], period*ATR[i]) * 180/pi. Mid = значение усечённого ряда Фурье в конце окна.
+CREATE OR REPLACE FUNCTION calc_ind_trig_array(
+    p_degree INTEGER,
+    p_period INTEGER,
+    p_atr_period INTEGER,
+    p_width_k NUMERIC,
+    p_series VARCHAR,
+    p_security_id INTEGER,
+    p_timeframe_id INTEGER,
+    p_point_count INTEGER DEFAULT 100,
+    p_end_dt TIMESTAMP DEFAULT NULL
+)
+RETURNS TABLE (dt TIMESTAMP, value NUMERIC)
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    v_end TIMESTAMP;
+    v_bars INTEGER;
+    v_dts TIMESTAMP[];
+    v_closes NUMERIC[];
+    v_highs NUMERIC[];
+    v_lows NUMERIC[];
+    v_atrs NUMERIC[] := ARRAY[]::NUMERIC[];
+    v_n INTEGER;
+    v_degree INTEGER;
+    v_period INTEGER;
+    v_atr_period INTEGER;
+    v_k NUMERIC;
+    v_ser TEXT;
+    v_calc_start INTEGER;
+    v_start INTEGER;
+    v_tr NUMERIC;
+    v_prev_close NUMERIC;
+    v_tr_sum NUMERIC := 0;
+    v_atr NUMERIC;
+    v_mid NUMERIC;
+    v_angle NUMERIC;
+    v_mids NUMERIC[];
+    v_a0 NUMERIC;
+    v_ak NUMERIC;
+    v_bk NUMERIC;
+    v_arg NUMERIC;
+    v_y NUMERIC;
+    v_w NUMERIC;
+    v_top NUMERIC;
+    i INTEGER;
+    j INTEGER;
+    h INTEGER;
+BEGIN
+    v_ser := upper(btrim(COALESCE(p_series, 'VALUE')));
+    IF v_ser NOT IN ('VALUE', 'MIDDLE', 'UPPER', 'LOWER', 'SLOPE', 'C') THEN
+        RETURN;
+    END IF;
+    IF v_ser = 'VALUE' THEN v_ser := 'MIDDLE'; END IF;
+
+    v_degree := LEAST(GREATEST(COALESCE(p_degree, 2), 1), 5);
+    v_period := GREATEST(COALESCE(p_period, 20), v_degree * 2 + 1);
+    v_atr_period := GREATEST(COALESCE(p_atr_period, 20), 1);
+    v_k := GREATEST(COALESCE(p_width_k, 2.0), 0);
+
+    v_end := ind_resolve_end_dt(p_security_id, p_timeframe_id, p_end_dt);
+    IF v_end IS NULL THEN RETURN; END IF;
+    v_bars := ind_warmup_bars(GREATEST(v_period, v_atr_period), p_point_count);
+
+    SELECT array_agg(x.dt ORDER BY x.dt),
+           array_agg(x.close_price ORDER BY x.dt),
+           array_agg(x.high_price ORDER BY x.dt),
+           array_agg(x.low_price ORDER BY x.dt),
+           COUNT(*)::INTEGER
+    INTO v_dts, v_closes, v_highs, v_lows, v_n
+    FROM (
+        SELECT p.dt, p.close_price, p.high_price, p.low_price
+        FROM prices p
+        WHERE p.security_id = p_security_id AND p.timeframe_id = p_timeframe_id AND p.dt <= v_end
+        ORDER BY p.dt DESC LIMIT v_bars
+    ) x;
+
+    IF v_n IS NULL OR v_n < GREATEST(v_period, v_atr_period) THEN RETURN; END IF;
+
+    v_mids := array_fill(NULL::NUMERIC, ARRAY[v_n]);
+    v_start := GREATEST(v_period, v_atr_period, v_n - GREATEST(COALESCE(p_point_count, 100), 1) + 1);
+    v_calc_start := GREATEST(v_period, v_atr_period);
+
+    v_atrs := array_fill(NULL::NUMERIC, ARRAY[v_n]);
+    FOR i IN 2 .. v_n LOOP
+        v_prev_close := v_closes[i - 1];
+        v_tr := GREATEST(
+            v_highs[i] - v_lows[i],
+            abs(v_highs[i] - v_prev_close),
+            abs(v_lows[i] - v_prev_close)
+        );
+        IF v_atr_period = 1 THEN
+            v_atr := v_tr;
+        ELSIF i <= v_atr_period THEN
+            v_tr_sum := v_tr_sum + v_tr;
+            IF i = v_atr_period THEN
+                v_atr := v_tr_sum / v_atr_period;
+            END IF;
+        ELSIF v_atr IS NOT NULL THEN
+            v_atr := (v_atr * (v_atr_period - 1) + v_tr) / v_atr_period;
+        END IF;
+        v_atrs[i] := v_atr;
+    END LOOP;
+
+    FOR i IN v_calc_start .. v_n LOOP
+        v_a0 := 0;
+        FOR j IN 0 .. (v_period - 1) LOOP
+            v_a0 := v_a0 + v_closes[i - v_period + 1 + j];
+        END LOOP;
+        v_a0 := v_a0 / v_period;
+
+        v_mid := v_a0;
+        v_top := 0;
+        FOR h IN 1 .. v_degree LOOP
+            v_ak := 0;
+            v_bk := 0;
+            FOR j IN 0 .. (v_period - 1) LOOP
+                v_y := v_closes[i - v_period + 1 + j];
+                v_arg := 2 * pi() * h * j / v_period;
+                v_ak := v_ak + v_y * cos(v_arg);
+                v_bk := v_bk + v_y * sin(v_arg);
+            END LOOP;
+            v_ak := 2 * v_ak / v_period;
+            v_bk := 2 * v_bk / v_period;
+            v_arg := 2 * pi() * h * (v_period - 1) / v_period;
+            v_mid := v_mid + v_ak * cos(v_arg) + v_bk * sin(v_arg);
+            IF h = v_degree THEN
+                v_top := sqrt(v_ak * v_ak + v_bk * v_bk);
+            END IF;
+        END LOOP;
+
+        v_mids[i] := v_mid;
+        v_w := v_k * COALESCE(v_atrs[i], 0);
+
+        IF i < v_start THEN
+            CONTINUE;
+        END IF;
+
+        v_angle := NULL;
+        IF v_ser = 'SLOPE' THEN
+            j := i - v_period;
+            IF j >= 1 AND v_mids[j] IS NOT NULL AND v_atrs[i] IS NOT NULL AND v_atrs[i] <> 0 THEN
+                v_angle := degrees(atan2(v_mid - v_mids[j], v_period * v_atrs[i]));
+            END IF;
+        END IF;
+
+        dt := v_dts[i];
+        value := CASE v_ser
+            WHEN 'MIDDLE' THEN v_mid
+            WHEN 'UPPER' THEN v_mid + v_w
+            WHEN 'LOWER' THEN v_mid - v_w
+            WHEN 'SLOPE' THEN v_angle
+            WHEN 'C' THEN v_top
+        END;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+
+COMMENT ON FUNCTION calc_ind_trig_array(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, INTEGER, TIMESTAMP) IS
+'TRIG: тригонометрическая (усечённый ряд Фурье) аппроксимация close, degree=1..5 гармоник, окно=period; MIDDLE/UPPER/LOWER/SLOPE/C; SLOPE как KELTNER/POLY (градусы); ширина width_k*ATR(atr_period)';
+
+CREATE OR REPLACE FUNCTION calc_ind_trig(
+    p_degree INTEGER,
+    p_period INTEGER,
+    p_atr_period INTEGER,
+    p_width_k NUMERIC,
+    p_series VARCHAR,
+    p_security_id INTEGER,
+    p_timeframe_id INTEGER,
+    p_dt TIMESTAMP,
+    p_indicator_id INTEGER DEFAULT NULL
+)
+RETURNS NUMERIC
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    RETURN (
+        SELECT a.value
+        FROM calc_ind_trig_array(
+            p_degree, p_period, p_atr_period, p_width_k, p_series,
+            p_security_id, p_timeframe_id, 1, p_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION calc_ind_trig(INTEGER, INTEGER, INTEGER, NUMERIC, VARCHAR, INTEGER, INTEGER, TIMESTAMP, INTEGER) IS
+'Скаляр TRIG на дату — через calc_ind_trig_array';
+
+
 -- =====================================================================
 -- Параметры серии из @IND(...period=N...) в formula сигнала (до sync)
 -- тот же парсер сигналов, что у SMA (@SMA(period=20,series=VALUE) …)
@@ -6094,6 +6287,9 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
+
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -6183,6 +6379,11 @@ BEGIN
                 COALESCE(p_fast_period, 2), COALESCE(p_period, 20),
                 COALESCE(p_k_period, 20), COALESCE(p_std_dev, 2.75), p_series,
                 p_security_id, p_timeframe_id, p_point_count, p_end_dt);
+        WHEN 'TRIG' THEN
+            RETURN QUERY SELECT * FROM calc_ind_trig_array(
+                COALESCE(p_fast_period, 2), COALESCE(p_period, 20),
+                COALESCE(p_k_period, 20), COALESCE(p_std_dev, 2.0), p_series,
+                p_security_id, p_timeframe_id, p_point_count, p_end_dt);
         WHEN 'SOLDIERS' THEN
             RETURN QUERY SELECT * FROM calc_ind_soldiers_array(
                 COALESCE(p_period, 3), p_series, p_security_id, p_timeframe_id, p_point_count, p_end_dt);
@@ -6223,13 +6424,14 @@ BEGIN
         LIMIT 1;
     EXCEPTION WHEN OTHERS THEN NULL;
     END;
-    param_fast_period := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2 ELSE 12 END;
+    param_fast_period := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2 WHEN 'TRIG' THEN 2 ELSE 12 END;
     param_slow_period := 26;
     param_signal_period := 9;
-    param_std_dev := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2.75 ELSE 2.0 END;
+    param_std_dev := CASE upper(p_indicator_code) WHEN 'POLY' THEN 2.75 WHEN 'TRIG' THEN 2.0 ELSE 2.0 END;
     param_k_period := CASE upper(p_indicator_code)
         WHEN 'KELTNER' THEN 10
         WHEN 'POLY' THEN 20
+        WHEN 'TRIG' THEN 20
         ELSE COALESCE(param_period, 14)
     END;
     param_d_period := 3;
@@ -12609,6 +12811,35 @@ BEGIN
         RETURN v_ind_val;
     END IF;
 
+    -- TRIG: trigonometric (Fourier) regression channel, same params as POLY.
+    IF v_code = 'TRIG' THEN
+        SELECT a.value INTO v_ind_val
+        FROM calc_ind_trig_array(
+            COALESCE(parse_signal_param_num(p_params, 'degree'), 2)::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'lookback'),
+                parse_signal_param_num(p_params, 'period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'atr_period'),
+                parse_signal_param_num(p_params, 'k_period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'width_k'),
+                parse_signal_param_num(p_params, 'std_dev'),
+                parse_signal_param_num(p_params, 'multiplier'), 2.0
+            ),
+            v_series,
+            p_security_id,
+            p_tf_id,
+            1,
+            p_bar_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1;
+        RETURN v_ind_val;
+    END IF;
+
     -- STOCH on-the-fly: массивная функция читает только окно баров.
     -- Скалярная calc_ind_stoch сканирует всю историю цен на каждом баре
     -- (~0.4 c на вызов) и делает M1-бэктест на 29 бумагах непрактичным.
@@ -16792,7 +17023,7 @@ BEGIN
 
         -- Бумаги: акции/ETF с недавними ценами, только те, где есть свежие цены.
         FOR v_sec IN
-            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), NULLIF(btrim(s.code),''), 'security#'||s.id::text) AS security_name
+            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), 'security#'||s.id::text) AS security_name
             FROM securities s
             WHERE EXISTS (
                 SELECT 1 FROM prices p
@@ -26537,6 +26768,9 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
+
+
 
 
 

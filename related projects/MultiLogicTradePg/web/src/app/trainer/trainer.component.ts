@@ -59,7 +59,7 @@ type IndicatorCode =
   | 'SMA' | 'EMA' | 'WMA' | 'HMA'
   | 'BB' | 'DONCHIAN'
   | 'RSI' | 'MACD' | 'STOCH' | 'ATR' | 'CCI' | 'ADX' | 'ROC' | 'OBV' | 'MFI' | 'VWAP'
-  | 'KELTNER' | 'POLY';
+  | 'KELTNER' | 'POLY' | 'TRIG';
 
 interface IndicatorDef {
   code: IndicatorCode;
@@ -88,6 +88,7 @@ const INDICATOR_DEFS: IndicatorDef[] = [
   { code: 'DONCHIAN', name: 'Donchian — Канал Дончиана', period: 20, onPrice: true, hasPeriod: true, desc: 'Канал максимумов и минимумов за период. Пробой верхней границы указывает на силу роста, нижней — на силу падения; внутри канала — диапазон.' },
   { code: 'KELTNER', name: 'Keltner - каналы Келтнера', period: 20, onPrice: true, hasPeriod: true, desc: 'Каналы волатильности: EMA + 2*ATR. Средняя линия - EMA, границы расширяются от ATR. Серия SLOPE показывает наклон средней линии в градусах (-90..90) и выводится отдельным подграфиком.' },
   { code: 'POLY', name: 'POLY — Полиномиальная регрессия', period: 20, onPrice: true, hasPeriod: true, degree: 2, hasDegree: true, atrPeriod: 20, hasAtrPeriod: true, widthK: 2.75, hasWidthK: true, desc: 'МНК-полином степени 1/2/3 по close на последнем баре окна. Mid — значение полинома в конце окна, границы — Mid ± k·ATR, SLOPE — средний наклон средней линии за period баров в градусах (-90..90, как у KELTNER), C — коэффициент старшей степени.' },
+  { code: 'TRIG', name: 'TRIG - Trigonometric (Fourier) regression', period: 20, onPrice: true, hasPeriod: true, degree: 2, hasDegree: true, atrPeriod: 20, hasAtrPeriod: true, widthK: 2.0, hasWidthK: true, desc: 'Trigonometric (truncated Fourier series) approximation over lookback window. degree=1..5 harmonics. Channel width = k*ATR. SLOPE: average slope over period bars in degrees (like KELTNER/POLY), compare 0/-5.' },
   { code: 'VWAP', name: 'VWAP — Средневзвешенная по объёму', period: 1, onPrice: true, hasPeriod: false, desc: 'Средняя цена с учётом объёма. Выше VWAP — перевес покупателей, ниже — продавцов; часто используется как ориентир справедливой цены.' },
   { code: 'RSI', name: 'RSI — Индекс относительной силы', period: 14, onPrice: false, hasPeriod: true, desc: 'Импульс в диапазоне 0–100. Обычно выше 70 — перекупленность, ниже 30 — перепроданность; середина диапазона — нейтральная зона.' },
   { code: 'MACD', name: 'MACD — Схождение/расхождение средних', period: 12, onPrice: false, hasPeriod: true, desc: 'Разница быстрых и медленных EMA. Пересечение линии MACD с сигнальной или нулём показывает смену импульса; гистограмма отражает его силу.' },
@@ -1722,6 +1723,13 @@ export class TrainerComponent implements OnInit, OnDestroy {
       const wk = widthK ?? def.widthK ?? 2.75;
       return `POLY(${dg},${n},atr${ap},k${wk})`;
     }
+    if (code === 'TRIG') {
+      const dg = degree ?? def.degree ?? 2;
+      const n = period ?? def.period;
+      const ap = atrPeriod ?? def.atrPeriod ?? n;
+      const wk = widthK ?? def.widthK ?? 2.0;
+      return `TRIG(${dg},${n},atr${ap},k${wk})`;
+    }
     return def.hasPeriod ? `${code}(${period ?? def.period})` : String(code);
   }
   indicatorHint(code: IndicatorCode): string {
@@ -1817,6 +1825,15 @@ export class TrainerComponent implements OnInit, OnDestroy {
         }
         case 'POLY': {
           const p = calcPoly(candles, ind.degree ?? 2, period, ind.atrPeriod ?? 20, ind.widthK ?? 2.75);
+          out.push(mk('MIDDLE', `${label} Mid`, ind.color, p.middle));
+          out.push(mk('UPPER', `${label} Upper`, shiftColor(ind.color, 40), p.upper));
+          out.push(mk('LOWER', `${label} Lower`, shiftColor(ind.color, -40), p.lower));
+          out.push(mk('SLOPE', `${label} Slope`, '#7c3aed', p.slope, false));
+          out.push(mk('C', `${label} C`, '#0f766e', p.c, false));
+          break;
+        }
+        case 'TRIG': {
+          const p = calcTrig(candles, ind.degree ?? 2, period, ind.atrPeriod ?? 20, ind.widthK ?? 2.0);
           out.push(mk('MIDDLE', `${label} Mid`, ind.color, p.middle));
           out.push(mk('UPPER', `${label} Upper`, shiftColor(ind.color, 40), p.upper));
           out.push(mk('LOWER', `${label} Lower`, shiftColor(ind.color, -40), p.lower));
@@ -2429,6 +2446,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
           const wkRaw = Number(params['width_k'] ?? params['std_dev']);
           const wk = Number.isFinite(wkRaw) && wkRaw >= 0 ? wkRaw : 2.75;
           const p = calcPoly(candles, dg, per, ap, wk);
+          const s = series.toUpperCase();
+          return at(s === 'UPPER' ? p.upper : s === 'LOWER' ? p.lower : s === 'SLOPE' ? p.slope : s === 'C' ? p.c : p.middle);
+        }
+        case 'TRIG': {
+          const dg = Math.max(1, Math.min(5, Math.round(pnum('degree', pnum('fast_period', 2)))));
+          const per = Math.max(dg * 2 + 1, Math.floor(pnum('lookback', pnum('period', 20))));
+          const ap = Math.max(1, Math.floor(pnum('atr_period', pnum('k_period', per))));
+          const wkRaw = Number(params['width_k'] ?? params['std_dev']);
+          const wk = Number.isFinite(wkRaw) && wkRaw >= 0 ? wkRaw : 2.0;
+          const p = calcTrig(candles, dg, per, ap, wk);
           const s = series.toUpperCase();
           return at(s === 'UPPER' ? p.upper : s === 'LOWER' ? p.lower : s === 'SLOPE' ? p.slope : s === 'C' ? p.c : p.middle);
         }
@@ -3100,7 +3127,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
         for (const ind of (b.indicators ?? [])) {
           const period = Math.max(2, Math.floor(Number(ind.period) || 20));
           const color = ind.color || '#2563eb';
-          if (ind.type === 'POLY') {
+          if (ind.type === 'POLY' || ind.type === 'TRIG') {
             pushInd(ind.type, period, color, {
               degree: Math.max(1, Math.min(3, Math.round(Number(ind.degree) || 2))),
               atrPeriod: Math.max(1, Math.floor(Number(ind.atrPeriod) || 20)),
@@ -3310,6 +3337,76 @@ function atrSeriesSql(candles: PriceCandle[], atrPeriod: number): (number | null
  * atan2(Mid[i]-Mid[i-period], period*ATR[i]) * 180/π, точки только там, где Mid[i-period] уже есть.
  * C — коэффициент старшей степени.
  */
+
+/**
+ * TRIG: тригонометрическая (Фурье) регрессия close по окну `period` баров.
+ * degree=1..5 гармоник. Канал = mid ± widthK * ATR(atrPeriod) (Wilder), как POLY.
+ * SLOPE = atan2(Mid[i]-Mid[i-period], period*ATR[i]) * 180/pi (как KELTNER/POLY).
+ * C = амплитуда доминирующей гармоники.
+ */
+export function calcTrig(
+  candles: PriceCandle[],
+  degree = 2,
+  period = 20,
+  atrPeriod = 20,
+  widthK = 2.0,
+): { middle: Pt[]; upper: Pt[]; lower: Pt[]; slope: Pt[]; c: Pt[] } {
+  const middle: Pt[] = [];
+  const upper: Pt[] = [];
+  const lower: Pt[] = [];
+  const slope: Pt[] = [];
+  const cOut: Pt[] = [];
+  const n = Math.max(3, Math.floor(Number(period) || 20));
+  const deg = Math.max(1, Math.min(5, Math.floor(Number(degree) || 2)));
+  const ap = Math.max(1, Math.floor(Number(atrPeriod) || 20));
+  const k = Math.max(0, Number(widthK) || 0);
+  const atr = atrSeriesSql(candles, ap);
+  const midAt = new Array<number>(candles.length).fill(NaN);
+  const start = Math.max(n, ap) - 1;
+
+  for (let i = start; i < candles.length; i++) {
+    const ai = atr[i];
+    if (ai == null) continue;
+    const winStart = i - n + 1;
+    let a0 = 0;
+    for (let j = 0; j < n; j++) a0 += candles[winStart + j].close_price;
+    a0 /= n;
+
+    let yHat = a0;
+    let top = 0;
+    for (let h = 1; h <= deg; h++) {
+      let ak = 0;
+      let bk = 0;
+      for (let j = 0; j < n; j++) {
+        const y = candles[winStart + j].close_price;
+        const arg = (2 * Math.PI * h * j) / n;
+        ak += y * Math.cos(arg);
+        bk += y * Math.sin(arg);
+      }
+      ak = (2 * ak) / n;
+      bk = (2 * bk) / n;
+      const argEnd = (2 * Math.PI * h * (n - 1)) / n;
+      yHat += ak * Math.cos(argEnd) + bk * Math.sin(argEnd);
+      const amp = Math.sqrt(ak * ak + bk * bk);
+      if (amp > top) top = amp;
+    }
+
+    midAt[i] = yHat;
+    const dt = candles[i].dt;
+    middle.push({ dt, value: yHat });
+    upper.push({ dt, value: yHat + k * ai });
+    lower.push({ dt, value: yHat - k * ai });
+    cOut.push({ dt, value: top });
+
+    const j = i - n;
+    if (j >= start && Number.isFinite(midAt[j]) && ai !== 0) {
+      const degSlope = (Math.atan2(yHat - midAt[j], n * ai) * 180) / Math.PI;
+      slope.push({ dt, value: degSlope });
+    }
+  }
+
+  return { middle, upper, lower, slope, c: cOut };
+}
 export function calcPoly(
   candles: PriceCandle[], degree: number, period: number,
   atrPeriod: number, widthK: number,

@@ -602,6 +602,35 @@ BEGIN
         RETURN v_ind_val;
     END IF;
 
+    -- TRIG: trigonometric (Fourier) regression channel, same params as POLY.
+    IF v_code = 'TRIG' THEN
+        SELECT a.value INTO v_ind_val
+        FROM calc_ind_trig_array(
+            COALESCE(parse_signal_param_num(p_params, 'degree'), 2)::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'lookback'),
+                parse_signal_param_num(p_params, 'period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'atr_period'),
+                parse_signal_param_num(p_params, 'k_period'), 20
+            )::INTEGER,
+            COALESCE(
+                parse_signal_param_num(p_params, 'width_k'),
+                parse_signal_param_num(p_params, 'std_dev'),
+                parse_signal_param_num(p_params, 'multiplier'), 2.0
+            ),
+            v_series,
+            p_security_id,
+            p_tf_id,
+            1,
+            p_bar_dt
+        ) a
+        ORDER BY a.dt DESC
+        LIMIT 1;
+        RETURN v_ind_val;
+    END IF;
+
     -- STOCH on-the-fly: массивная функция читает только окно баров.
     -- Скалярная calc_ind_stoch сканирует всю историю цен на каждом баре
     -- (~0.4 c на вызов) и делает M1-бэктест на 29 бумагах непрактичным.

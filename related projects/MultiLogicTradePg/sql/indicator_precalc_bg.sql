@@ -305,7 +305,7 @@ BEGIN
 
         -- Бумаги: акции/ETF с недавними ценами, только те, где есть свежие цены.
         FOR v_sec IN
-            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), NULLIF(btrim(s.code),''), 'security#'||s.id::text) AS security_name
+            SELECT s.id AS security_id, COALESCE(NULLIF(btrim(s.name),''), 'security#'||s.id::text) AS security_name
             FROM securities s
             WHERE EXISTS (
                 SELECT 1 FROM prices p
