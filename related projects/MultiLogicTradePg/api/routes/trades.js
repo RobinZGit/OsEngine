@@ -1154,7 +1154,9 @@ app.get('/api/logic-trades/pnl-summary', async (req, res) => {
         lt.logic_id,
         COALESCE(SUM(lt.financial_result), 0)::float8 AS financial_result,
         COALESCE(SUM(COALESCE(lt.commission, 0)), 0)::float8 AS commission,
-        COUNT(*)::int AS trade_count
+        COUNT(*)::int AS trade_count,
+        MIN(lt.executed_at)::text AS date_from,
+        MAX(lt.executed_at)::text AS date_to
       FROM logic_trades lt
       WHERE lt.is_test = FALSE
         AND COALESCE(lt.is_shadow, FALSE) = FALSE
@@ -1172,6 +1174,8 @@ app.get('/api/logic-trades/pnl-summary', async (req, res) => {
         financial_result: Number(r.financial_result),
         commission: Number(r.commission),
         trade_count: Number(r.trade_count),
+        date_from: r.date_from != null ? String(r.date_from) : null,
+        date_to: r.date_to != null ? String(r.date_to) : null,
       })),
     });
   } catch (err) {

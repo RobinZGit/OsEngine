@@ -300,7 +300,7 @@ export class LogicsComponent implements OnInit, OnDestroy {
   /** Онлайн-сводка боевого финреза (is_test=0). */
   combatPnlByLogic = new Map<
     number,
-    { financial_result: number; commission: number; trade_count: number }
+    { financial_result: number; commission: number; trade_count: number; date_from?: string | null; date_to?: string | null }
   >();
   logicTradeLots = new Map<number, LogicTradeLotRow[]>();
   signalsLoading = new Set<number>();
@@ -3088,6 +3088,18 @@ export class LogicsComponent implements OnInit, OnDestroy {
     const row = this.combatPnlByLogic.get(logicId);
     if (!row) return null;
     return Number(row.commission) || 0;
+  }
+
+  combatDateFrom(logicId: number): string | null {
+    const row = this.combatPnlByLogic.get(logicId);
+    const v = (row as { date_from?: string | null } | undefined)?.date_from;
+    return typeof v === 'string' && v ? v : null;
+  }
+
+  combatDateTo(logicId: number): string | null {
+    const row = this.combatPnlByLogic.get(logicId);
+    const v = (row as { date_to?: string | null } | undefined)?.date_to;
+    return typeof v === 'string' && v ? v : null;
   }
 
   combatFinancialResultTitle(logicId: number): string {
@@ -5939,7 +5951,7 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
         this.combatPnlInFlight = false;
         const next = new Map<
           number,
-          { financial_result: number; commission: number; trade_count: number }
+          { financial_result: number; commission: number; trade_count: number; date_from?: string | null; date_to?: string | null }
         >();
         for (const r of resp.rows ?? []) {
           const logicId = Number(r.logic_id);
@@ -5949,6 +5961,8 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
             financial_result: Number.isFinite(pnl) ? pnl : 0,
             commission: Number(r.commission) || 0,
             trade_count: Number(r.trade_count) || 0,
+            date_from: r.date_from ?? null,
+            date_to: r.date_to ?? null,
           });
         }
         this.combatPnlByLogic = next;

@@ -3191,6 +3191,8 @@
                         [trades]="tradesFor(row.id, false)"
                         [summaryFinancialResult]="combatFinancialResult(row.id)"
                         [summaryCommission]="combatCommission(row.id)"
+                        [summaryPeriodFrom]="combatDateFrom(row.id)"
+                        [summaryPeriodTo]="combatDateTo(row.id)"
                         [tradeLots]="logicTradeLots"
                         [lotsLoading]="tradeLotsLoading"
                         [loading]="isTradesLoading(row.id)"
