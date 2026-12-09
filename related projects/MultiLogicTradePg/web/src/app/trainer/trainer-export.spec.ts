@@ -74,7 +74,7 @@ describe('trainer-export', () => {
     expect(embedded.buildInfo?.version).toBe('1.0.999');
     expect(embedded.buildInfo?.build).toBe(999);
     expect(html).toContain('menuBuildInfo');
-    expect(html).toContain('build 999');
+    expect(html).toContain('"build":999');
     for (const sec of embedded.securities) {
       for (const tf of sec.timeframes) {
         const tfData = sec.byTf[String(tf.id)];
