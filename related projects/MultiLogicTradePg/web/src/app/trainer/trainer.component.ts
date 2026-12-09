@@ -116,6 +116,7 @@ type PositionSide = 'flat' | 'long' | 'short';
 
 interface TrainerBlock {
   id: string;
+  reversed?: boolean;
   securityId: number | null;
   securityName: string;
   allCandles: PriceCandle[];
@@ -318,9 +319,13 @@ export class TrainerComponent implements OnInit, OnDestroy {
   battleLoading = false;
   battlePlacing = false;
   battlePickerOpen = false;
+  battleTokenInput = '';
+  battleTokenError: string | null = null;
+  battleTokenSaving = false;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private battleLiveBusy = false;
   private battleTickTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly battleTokenStoreKey = 'mlt_battle_tokens_v1';
 
   blocks: TrainerBlock[] = [];
   fullscreen = false;
@@ -332,11 +337,12 @@ export class TrainerComponent implements OnInit, OnDestroy {
   mobileDetailsOpen = false;
   mobileBlockPickerOpen = false;
   /** Плечо кнопок быстрой торговли: 1x = базовая доля депозита (по умолчанию 1/10). */
+  /** Leverage ladder: 1x uses the full configured deposit fraction. */
   readonly leverageOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  /** Продажа (слева): большие плечи дальше от центра => ближе к левому краю. */
-  readonly leverageSellOptions = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-  /** Покупка (справа): большие плечи дальше от центра => ближе к правому краю. */
-  readonly leverageBuyOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  /** Sell (left): 1x near center, 10x near edge. Two rows swapped for symmetry with buy. */
+  readonly leverageSellOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
+  /** Buy (right): 1x near center, 10x near edge. Mirrored by CSS direction. */
+  readonly leverageBuyOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
   widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 } };
   private readonly mobileLayoutKey = 'ml-trainer-mobile-layout-v2';
   mobileTfPickerOpen = false;
@@ -453,10 +459,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return `${leverage}x · ${pct.toFixed(pct >= 10 ? 0 : 1)}% депозита`;
   }
 
+    get chartTimeAtLeft(): boolean {
+    // Candles move right in normal mode and left in reverse.
+    // Keep time on the side where the latest candles appear.
+    return !!this.activeBlock?.reversed;
+  }
+
   get activeCandleTimeLabel(): string {
     const b = this.activeBlock;
     const dt = b ? this.currentDt(b) : null;
-    if (!dt) return '—';
+    if (!dt) return '?';
     const d = new Date(dt);
     if (Number.isNaN(d.getTime())) return String(dt);
     const hh = String(d.getHours()).padStart(2, '0');
@@ -1229,10 +1241,91 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return this.orderQty(b, leverage);
   }
 
+  private loadStoredBattleTokens(): Record<string, string> {
+    try {
+      const raw = localStorage.getItem(this.battleTokenStoreKey);
+      if (!raw) return {};
+      const decoded = decodeURIComponent(escape(atob(raw)));
+      const obj = JSON.parse(decoded);
+      return obj && typeof obj === 'object' ? obj as Record<string, string> : {};
+    } catch { return {}; }
+  }
+
+  private saveStoredBattleToken(accountId: number, token: string): void {
+    try {
+      const map = this.loadStoredBattleTokens();
+      map[String(accountId)] = token;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(map))));
+      localStorage.setItem(this.battleTokenStoreKey, encoded);
+    } catch { /* ignore storage errors */ }
+  }
+
+  private getStoredBattleToken(accountId: number | null): string | null {
+    if (accountId == null) return null;
+    const v = this.loadStoredBattleTokens()[String(accountId)];
+    return typeof v === 'string' && v.trim() ? v.trim() : null;
+  }
+
+  needsBattleToken(): boolean {
+    const acc = this.selectedBattleAccount;
+    if (!acc || acc.account_type !== 'real') return false;
+    if (acc.has_token) return false;
+    return !this.getStoredBattleToken(acc.id);
+  }
+
   async enterBattle(): Promise<void> {
     if (this.battleAccountId == null) return;
+    const acc = this.selectedBattleAccount;
+    this.battleTokenError = null;
+    if (acc?.account_type === 'real') {
+      const typed = this.battleTokenInput.trim();
+      const stored = this.getStoredBattleToken(acc.id);
+      const token = typed || stored;
+      if (!acc.has_token && !token) {
+        this.battleTokenError = 'Введите токен T-Bank для реального счёта.';
+        this.cdr.markForCheck();
+        return;
+      }
+      if (typed) {
+        this.battleTokenSaving = true;
+        this.cdr.markForCheck();
+        try {
+          const preview = await firstValueFrom(this.refsApi.previewAccountConnection({
+            broker_id: acc.broker_id,
+            account_code: acc.account_code,
+            api_token: typed,
+            account_id: acc.id,
+          }));
+          if (!preview?.ok) {
+            this.battleTokenError = (preview as any)?.message || (preview as any)?.balance_error || 'Токен не подошёл. Проверьте токен и попробуйте снова.';
+            this.battleTokenSaving = false;
+            this.cdr.markForCheck();
+            return;
+          }
+          await firstValueFrom(this.refsApi.updateAccount(acc.id, {
+            broker_id: acc.broker_id,
+            account_code: acc.account_code,
+            name: acc.name,
+            account_type: acc.account_type,
+            is_efficient: acc.is_efficient,
+            is_active: acc.is_active,
+            api_token: typed,
+          }));
+          acc.has_token = true;
+          this.saveStoredBattleToken(acc.id, typed);
+          this.battleTokenInput = '';
+        } catch (e: any) {
+          this.battleTokenError = e?.error?.detail || e?.message || 'Не удалось проверить/сохранить токен.';
+          this.battleTokenSaving = false;
+          this.cdr.markForCheck();
+          return;
+        }
+        this.battleTokenSaving = false;
+      }
+    }
     this.battleMode = true;
     this.battlePickerOpen = false;
+    this.mobileMenuOpen = false;
     for (const b of this.blocks) {
       this.stopPlayback(b);
       b.pendingOrder = null;
@@ -1247,6 +1340,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   exitBattle(): void {
     this.battleMode = false;
+    this.battleTokenError = null;
     this.stopLiveTimer();
     for (const b of this.blocks) {
       if (b.started && !b.finished) { b.playing = true; b.hasPlayed = true; this.startBlockTimer(b); }
@@ -1436,15 +1530,22 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return this.blocks.reduce((s, b) => s + this.totalPnlWithUnrealized(b), 0);
   }
   get globalAnnualPct(): number | null {
-    let sum = 0;
-    let count = 0;
+    if (this.blocks.length === 0) return null;
+    const base = this.depositBase();
+    if (!Number.isFinite(base) || base <= 0) return null;
+    const pnlPct = (this.globalTotalPnl / base) * 100;
+    let startMs: number | null = null;
+    let endMs: number | null = null;
     for (const b of this.blocks) {
-      const ap = this.totalAnnualPct(b);
-      if (ap == null) continue;
-      sum += ap;
-      count += 1;
+      const s = b.playbackStartDt ?? b.trades[b.trades.length - 1]?.openDt ?? b.entryDt;
+      const e = this.currentDt(b) ?? b.trades[0]?.closeDt ?? b.entryDt;
+      const sm = s ? dtToMs(s) : NaN;
+      const em = e ? dtToMs(e) : NaN;
+      if (Number.isFinite(sm)) startMs = startMs == null ? sm : Math.min(startMs, sm);
+      if (Number.isFinite(em)) endMs = endMs == null ? em : Math.max(endMs, em);
     }
-    return count > 0 ? sum / count : null;
+    if (startMs == null || endMs == null || endMs <= startMs) return null;
+    return (pnlPct / ((endMs - startMs) / 86400000)) * 365;
   }
 
   pnlWidgetScale(value: number | null, mode: 'money' | 'pct'): number {
@@ -1502,9 +1603,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.playTradeSound('buy');
     this.flashTradeButton(b, 'buy');
     if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy', leverage); return; }
+    // При LONG кнопка "Купить" становится "Закрыть" (закрываем лонг). При SHORT противоположная кнопка не закрывает.
     if (b.position === 'long') { this.queueOrExecute(b, 'short', 'close', dt); return; }
-    const action = b.position === 'short' ? 'close' : 'open';
-    this.queueOrExecute(b, 'long', action, dt, leverage);
+    if (b.position === 'short') { return; }
+    this.queueOrExecute(b, 'long', 'open', dt, leverage);
   }
 
   sell(b: TrainerBlock, leverage = 1): void {
@@ -1513,9 +1615,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.playTradeSound('sell');
     this.flashTradeButton(b, 'sell');
     if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'short' ? 'buy' : 'sell', leverage); return; }
+    // При SHORT кнопка "Продать" становится "Закрыть" (закрываем шорт). При LONG противоположная кнопка не закрывает.
     if (b.position === 'short') { this.queueOrExecute(b, 'long', 'close', dt); return; }
-    const action = b.position === 'long' ? 'close' : 'open';
-    this.queueOrExecute(b, 'short', action, dt, leverage);
+    if (b.position === 'long') { return; }
+    this.queueOrExecute(b, 'short', 'open', dt, leverage);
   }
 
   private async placeBattleTrade(b: TrainerBlock, direction: 'buy' | 'sell', leverage = 1): Promise<void> {

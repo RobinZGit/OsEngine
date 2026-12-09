@@ -64,7 +64,7 @@
           @if (pendingOrderText(b)) { <div class="ml-chart-pending">{{ pendingOrderText(b) }}</div> }
         </div>
 
-        <div class="ml-timebar" [ngStyle]="candleTimeBarStyle">
+        <div class="ml-timebar" [ngStyle]="candleTimeBarStyle" [class.time-at-left]="chartTimeAtLeft">
           <div class="ml-speed">
             <span class="ml-speed-label">{{ speedMsLabel }}</span>
             <input class="ml-speed-range" type="range" min="0" [max]="speedOptions.length - 1" step="1"
@@ -72,8 +72,8 @@
           </div>
           <button type="button" class="ml-start-btn" [class.playing]="b.playing" [class.paused]="b.started && !b.playing && !b.finished" [class.finished]="b.finished"
             (click)="onStartPauseClick(b)" [disabled]="b.loading" [title]="startPauseLabel(b)">{{ startPauseLabel(b) }}</button>
-          <div class="ml-candle-time">{{ activeCandleTimeLabel }}</div>
           <div class="ml-timebar-right">{{ b.playIndex }} / {{ b.allCandles.length }}</div>
+          <div class="ml-candle-time">{{ activeCandleTimeLabel }}</div>
         </div>
 
         @if (mobileBlockPickerOpen) {
@@ -119,28 +119,30 @@
           <div class="ml-edge-gap"></div>
           <div class="ml-side ml-side-sell">
             @for (lev of leverageSellOptions; track lev) {
-              <button type="button" class="ml-lev-btn ml-lev-sell" [disabled]="!canSell(b)" (click)="sell(b, lev)" [title]="leverageTitle(lev)">{{ lev }}x</button>
+              <button type="button" class="ml-lev-btn ml-lev-sell" [class.ml-lev-close]="b.position === 'short'" [disabled]="b.position === 'long' || (!canSell(b) && b.position === 'flat')" (click)="b.position === 'short' ? closeAllPositions() : sell(b, lev)" [title]="b.position === 'short' ? 'Закрыть позицию' : leverageTitle(lev)">{{ lev }}x</button>
             }
           </div>
 
           <div class="ml-main-buttons">
-            <button type="button" class="ml-big ml-big-sell" [class.ml-big-close]="b.position === 'long'" [class.ml-btn-flash]="!!b.sellBtnFlash" [disabled]="!canSell(b)" (click)="sell(b)">
-              <span class="ml-big-main">{{ b.position === 'long' ? 'Закрыть' : 'Продать' }}</span>
-              <span class="ml-big-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : '1x · 10% депозита' }}</span>
+            <button type="button" class="ml-big ml-big-sell" [class.ml-big-close]="b.position === 'short'" [class.ml-big-open-pos]="b.position !== 'flat'" [class.ml-btn-flash]="!!b.sellBtnFlash" [disabled]="b.position === 'long' ? true : (!canSell(b) && b.position === 'flat')" (click)="b.position === 'short' ? closeAllPositions() : sell(b)">
+              <span class="ml-big-main">{{ b.position === 'short' ? 'Закрыть' : 'Продать' }}</span>
+              <span class="ml-big-sub" [class.finres-bright-pos]="b.position === 'short' && (unrealizedPnl(b) ?? 0) > 0" [class.finres-bright-neg]="b.position === 'short' && (unrealizedPnl(b) ?? 0) < 0" [class.finres-bright-zero]="b.position === 'short' && (unrealizedPnl(b) ?? 0) === 0">{{ b.position === 'short' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position === 'long' ? positionHoldingText(b) : 'рычаг') }}</span>
             </button>
-            <button type="button" class="ml-big ml-big-buy" [class.ml-big-close]="b.position === 'short'" [class.ml-btn-flash]="!!b.buyBtnFlash" [disabled]="!canBuy(b)" (click)="buy(b)">
-              <span class="ml-big-main">{{ b.position === 'short' ? 'Закрыть' : 'Купить' }}</span>
-              <span class="ml-big-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : '1x · 10% депозита' }}</span>
+            <button type="button" class="ml-big ml-big-buy" [class.ml-big-close]="b.position === 'long'" [class.ml-big-open-pos]="b.position !== 'flat'" [class.ml-btn-flash]="!!b.buyBtnFlash" [disabled]="b.position === 'short' ? true : (!canBuy(b) && b.position === 'flat')" (click)="b.position === 'long' ? closeAllPositions() : buy(b)">
+              <span class="ml-big-main">{{ b.position === 'long' ? 'Закрыть' : 'Купить' }}</span>
+              <span class="ml-big-sub" [class.finres-bright-pos]="b.position === 'long' && (unrealizedPnl(b) ?? 0) > 0" [class.finres-bright-neg]="b.position === 'long' && (unrealizedPnl(b) ?? 0) < 0" [class.finres-bright-zero]="b.position === 'long' && (unrealizedPnl(b) ?? 0) === 0">{{ b.position === 'long' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position === 'short' ? positionHoldingText(b) : 'рычаг') }}</span>
             </button>
           </div>
 
           <div class="ml-side ml-side-buy">
             @for (lev of leverageBuyOptions; track lev) {
-              <button type="button" class="ml-lev-btn ml-lev-buy" [disabled]="!canBuy(b)" (click)="buy(b, lev)" [title]="leverageTitle(lev)">{{ lev }}x</button>
+              <button type="button" class="ml-lev-btn ml-lev-buy" [class.ml-lev-close]="b.position === 'long'" [disabled]="b.position === 'short' || (!canBuy(b) && b.position === 'flat')" (click)="b.position === 'long' ? closeAllPositions() : buy(b, lev)" [title]="b.position === 'long' ? 'Закрыть позицию' : leverageTitle(lev)">{{ lev }}x</button>
             }
           </div>
           <div class="ml-edge-gap ml-edge-gap-right">
-            <button type="button" class="ml-close-all" (click)="closeAllPositions()" title="Закрыть все позиции" aria-label="Закрыть все позиции">✕<span class="ml-close-all-text">закр. все</span></button>
+                        <button type="button" class="ml-close-all" [class.ml-close-all-open]="b.position !== 'flat'" [class.finres-bright-pos-bg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg-bg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) < 0" (click)="closeAllPositions()" [title]="b.position === 'flat' ? 'Закрыть все позиции' : 'Закрыть позицию'">
+              <span class="ml-close-all-text ml-close-all-finres">{{ b.position === 'flat' ? 'X' : (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) }}</span>
+            </button>
           </div>
         </div>
 
@@ -149,40 +151,67 @@
           <div class="ml-menu card">
             <div class="ml-sheet-head">
               <strong>Меню</strong>
-              <button type="button" class="ml-icon-btn" (click)="mobileMenuOpen = false">✕</button>
+              <button type="button" class="ml-icon-btn" (click)="mobileMenuOpen = false">?</button>
             </div>
             <div class="ml-sheet-body">
               <div class="ml-menu-section">
                 <button type="button" class="ml-menu-btn ml-menu-wide ml-menu-reset" (click)="resetMobileView()">Сброс вида по умолчанию</button>
+                <button type="button" class="ml-menu-btn ml-menu-wide" [class.active]="battleMode" (click)="battleMode ? exitBattle() : toggleBattlePicker()">{{ battleMode ? 'Режим тренажёра' : 'Бой' }}</button>
               </div>
 
+              @if (battlePickerOpen && !battleMode) {
+                <div class="ml-menu-section">
+                  <div class="ml-menu-title">Боевой режим</div>
+                  <div class="ml-menu-grid">
+                    <label class="ml-menu-field ml-menu-field-wide"><span>Счёт</span>
+                      <select [(ngModel)]="battleAccountId">
+                        @for (acc of battleAccounts; track acc.id) {
+                          <option [ngValue]="acc.id">{{ acc.name }} ({{ acc.account_type === 'real' ? 'Реальный' : 'Демо' }})</option>
+                        }
+                      </select>
+                    </label>
+                    @if (needsBattleToken()) {
+                      <label class="ml-menu-field ml-menu-field-wide"><span>Токен T-Bank</span>
+                        <input type="password" [(ngModel)]="battleTokenInput" placeholder="Вставьте токен один раз" autocomplete="off" />
+                      </label>
+                    }
+                  </div>
+                  @if (battleTokenError) { <div class="ml-menu-note ml-menu-error">{{ battleTokenError }}</div> }
+                  <div class="ml-menu-note">Токен сохраняется один раз, проверяется и используется в бою. Повторно не запрашивается.</div>
+                  <div class="ml-menu-row">
+                    <button type="button" class="ml-menu-primary" (click)="enterBattle()" [disabled]="!battleAccountId || battleTokenSaving">{{ battleTokenSaving ? 'Проверка...' : 'Войти в бой' }}</button>
+                    <button type="button" class="ml-menu-btn" (click)="closeBattlePicker()">Отмена</button>
+                  </div>
+                </div>
+              }
+
               <div class="ml-menu-section">
-                <div class="ml-menu-title">Управление · {{ b.securityName }}</div>
+                <div class="ml-menu-title">Воспроизведение: {{ b.securityName }}</div>
                 <div class="ml-menu-row">
                   <button type="button" class="ml-menu-primary" (click)="onStartPauseClick(b)" [disabled]="b.loading">{{ startPauseLabel(b) }}</button>
-                  <button type="button" class="ml-menu-btn" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сначала</button>
+                  <button type="button" class="ml-menu-btn" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сбросить</button>
                 </div>
-                <div class="ml-menu-note">{{ b.started ? (b.playing ? 'Идёт прокрутка' : 'Пауза') : 'Тренировка не начата' }} · {{ b.playIndex }} / {{ b.allCandles.length }} свечей</div>
+                <div class="ml-menu-note">{{ b.started ? (b.playing ? 'Идёт воспроизведение' : 'Пауза') : 'Воспроизведение не начато' }} · {{ b.playIndex }} / {{ b.allCandles.length }} свечей</div>
               </div>
 
               <div class="ml-menu-section">
                 <div class="ml-menu-title">Сигналы</div>
                 <div class="ml-menu-signals">
                   <div class="ml-menu-signal">
-                    <button type="button" class="ml-menu-btn" [class.active]="signalTpAuto" (click)="signalTpAuto = !signalTpAuto">TP {{ signalTpAuto ? 'вкл' : 'выкл' }}</button>
+                    <button type="button" class="ml-menu-btn" [class.active]="signalTpAuto" (click)="signalTpAuto = !signalTpAuto">TP {{ signalTpAuto ? 'ВКЛ' : 'ВЫКЛ' }}</button>
                     <input type="number" step="0.1" min="0" [(ngModel)]="signalTpPct" title="Тейк-профит, %" />
                   </div>
                   <div class="ml-menu-signal">
-                    <button type="button" class="ml-menu-btn" [class.active]="signalSlAuto" (click)="signalSlAuto = !signalSlAuto">SL {{ signalSlAuto ? 'вкл' : 'выкл' }}</button>
+                    <button type="button" class="ml-menu-btn" [class.active]="signalSlAuto" (click)="signalSlAuto = !signalSlAuto">SL {{ signalSlAuto ? 'ВКЛ' : 'ВЫКЛ' }}</button>
                     <input type="number" step="0.1" min="0" [(ngModel)]="signalSlPct" title="Стоп-лосс, %" />
                   </div>
                 </div>
               </div>
 
               <div class="ml-menu-section">
-                <div class="ml-menu-title">Параметры</div>
+                <div class="ml-menu-title">Настройки</div>
                 <div class="ml-menu-grid">
-                  <label class="ml-menu-field"><span>Комис. %</span><input type="number" step="0.01" min="0" [(ngModel)]="commissionPct" /></label>
+                  <label class="ml-menu-field"><span>Комис., %</span><input type="number" step="0.01" min="0" [(ngModel)]="commissionPct" /></label>
                   <label class="ml-menu-field"><span>Задерж., с</span><input type="number" step="1" min="0" [(ngModel)]="executionDelaySec" [disabled]="battleMode" /></label>
                   <label class="ml-menu-field"><span>Доля деп., %</span><input type="number" step="0.1" min="0.01" list="mobileDepositFractionList" [(ngModel)]="depositFraction" /></label>
                   <datalist id="mobileDepositFractionList">
@@ -192,22 +221,21 @@
               </div>
 
               <div class="ml-menu-section">
-                <div class="ml-menu-title">Индикаторы / сделки / бой</div>
+                <div class="ml-menu-title">Инструменты</div>
                 <div class="ml-menu-row">
-                  <button type="button" class="ml-menu-btn" (click)="toggleMobileDetails()">Индикаторы и сделки</button>
-                  <button type="button" class="ml-menu-btn" (click)="toggleBattlePicker()" [class.active]="battleMode">{{ battleMode ? 'Бой включён' : 'Режим боя' }}</button>
+                  <button type="button" class="ml-menu-btn" (click)="toggleMobileDetails()">Подробнее о сделке</button>
                 </div>
               </div>
 
               <div class="ml-menu-section">
-                <div class="ml-menu-title">Выход</div>
+                <div class="ml-menu-title">Экран</div>
                 <button type="button" class="ml-menu-btn ml-menu-wide" (click)="exitFullscreenMode()">Выйти из полноэкранного режима</button>
               </div>
             </div>
           </div>
         }
 
-        @if (mobileDetailsOpen) {
+@if (mobileDetailsOpen) {
           <div class="ml-sheet-backdrop" (click)="mobileDetailsOpen = false"></div>
           <div class="ml-details card">
             <div class="ml-sheet-head">
@@ -411,33 +439,37 @@
 
           <div class="battle-wrap">
             <button type="button" class="btn-battle" [class.active]="battleMode" [class.real]="isBattleReal" [class.fake]="isBattleFake"
-              (click)="toggleBattlePicker()" [disabled]="dataLoading || battlePlacing">
-              БОЙ{{ battleMode ? (isBattleReal ? ' · РЕАЛ' : ' · ФЕЙК') : '' }}
+              (click)="battleMode ? exitBattle() : toggleBattlePicker()" [disabled]="dataLoading || battlePlacing">
+              {{ battleMode ? 'Режим тренажёра' : 'Бой' }}{{ battleMode ? (isBattleReal ? ' · реал' : ' · демо') : '' }}
             </button>
-            @if (battlePickerOpen) {
+            @if (battlePickerOpen && !battleMode) {
               <div class="battle-picker card">
-                <div class="battle-picker-title">Режим боя</div>
-                <div class="battle-picker-sub">Сделки отправляются на выбранный счёт. График идёт в реальном времени.</div>
+                <div class="battle-picker-title">Боевой режим</div>
+                <div class="battle-picker-sub">Выбор подключённого торгового счёта. Сделки идут в выбранный аккаунт. Токен для реального счёта запрашивается один раз.</div>
                 @if (battleLoading) { <div class="battle-picker-loading">Загрузка счетов…</div> }
                 @else {
                   <label class="battle-field">
                     <span>Счёт</span>
                     <select [(ngModel)]="battleAccountId">
                       @for (acc of battleAccounts; track acc.id) {
-                        <option [ngValue]="acc.id">{{ acc.name }} ({{ acc.account_type === 'real' ? 'реальный' : 'демо' }})</option>
+                        <option [ngValue]="acc.id">{{ acc.name }} ({{ acc.account_type === 'real' ? 'Реальный' : 'Демо' }})</option>
                       }
                     </select>
                   </label>
+                  @if (needsBattleToken()) {
+                    <label class="battle-field">
+                      <span>Токен T-Bank</span>
+                      <input type="password" [(ngModel)]="battleTokenInput" placeholder="Вставьте токен один раз" autocomplete="off" />
+                    </label>
+                  }
+                  @if (battleTokenError) { <div class="battle-picker-error">{{ battleTokenError }}</div> }
                   <div class="battle-field battle-field-note">
-                    <span>Доля депозита</span>
+                    <span>Счёт выбран</span>
                     <span class="battle-field-value">{{ depositFraction }}</span>
                   </div>
                   <div class="battle-picker-actions">
-                    @if (!battleMode) {
-                      <button type="button" class="btn-battle-start" (click)="enterBattle()" [disabled]="!battleAccountId">Войти в бой</button>
-                    } @else {
-                      <button type="button" class="btn-battle-stop" (click)="exitBattle()">Выйти из боя</button>
-                    }
+                    <button type="button" class="btn-battle-start" (click)="enterBattle()" [disabled]="!battleAccountId || battleTokenSaving">{{ battleTokenSaving ? 'Проверка...' : 'Войти в бой' }}</button>
+                    <button type="button" class="ml-menu-btn" (click)="closeBattlePicker()">Отмена</button>
                   </div>
                 }
               </div>
@@ -447,7 +479,7 @@
 
       </div>
       @if (battleMode) {
-        <div class="battle-live-hint">БОЙ: график в реальном времени, скорость/задержка не влияют.</div>
+        <div class="battle-live-hint">БОЙ: сделки в выбранном аккаунте, брокер/комиссия из счёта.</div>
       }
     </div>
   }
@@ -483,19 +515,19 @@
             </div>
           </div>
           <div class="block-head-actions">
-            <button type="button" class="tca-btn tca-buy" [class.tca-close]="b.position === 'long' || b.position === 'short'" [disabled]="!canBuy(b)" (click)="buy(b)" [class.btn-flash-3]="!!b.buyBtnFlash">
+                        <button type="button" class="tca-btn tca-buy" [class.tca-close]="b.position === 'short'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canBuy(b)" (click)="buy(b)" [class.btn-flash-3]="!!b.buyBtnFlash">
 
-              <span class="tca-main" [class.close-on-buy]="b.position === 'long'">{{ b.buyBtnFlash?.text || (b.position === 'long' ? 'Закрыть' : 'Купить') }}</span>
+              <span class="tca-main">{{ b.buyBtnFlash?.text || (b.position === 'short' ? 'Закрыть' : 'Купить') }}</span>
 
-              <span class="tca-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : 'ЛОНГ' }}</span>
+              <span class="tca-sub" [class.finres-bright-pos]="b.position === 'short' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'short' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'short' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
 
             </button>
 
-            <button type="button" class="tca-btn tca-sell" [class.tca-close-sell]="b.position === 'short' || b.position === 'long'" [disabled]="!canSell(b)" (click)="sell(b)" [class.btn-flash-3]="!!b.sellBtnFlash">
+            <button type="button" class="tca-btn tca-sell" [class.tca-close-sell]="b.position === 'long'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canSell(b)" (click)="sell(b)" [class.btn-flash-3]="!!b.sellBtnFlash">
 
-              <span class="tca-main" [class.close-on-sell]="b.position === 'short'">{{ b.sellBtnFlash?.text || (b.position === 'short' ? 'Закрыть' : 'Продать') }}</span>
+              <span class="tca-main">{{ b.sellBtnFlash?.text || (b.position === 'long' ? 'Закрыть' : 'Продать') }}</span>
 
-              <span class="tca-sub">{{ b.position !== 'flat' ? positionHoldingText(b) : 'ШОРТ' }}</span>
+              <span class="tca-sub" [class.finres-bright-pos]="b.position === 'long' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'long' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'long' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
 
             </button>
 

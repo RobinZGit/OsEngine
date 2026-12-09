@@ -109,11 +109,12 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .chart-card{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
 .meta{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid #f1f5f9;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.chart-meta-bar{position:relative;transition:background-color .25s ease,color .25s ease,border-color .25s ease}
+.chart-meta-bar{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow:hidden;transition:background-color .25s ease,color .25s ease,border-color .25s ease}
 .chart-meta-bar span,.chart-meta-bar b{color:inherit}
-.chart-meta-bar .chart-time-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;justify-content:center;align-items:center;pointer-events:none;z-index:1}
-.candle-time-badge{font-size:12px;font-weight:700;line-height:1.2;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 1px rgba(0,0,0,.08)}
+.chart-meta-bar > span:not(.candle-time-badge){white-space:nowrap;flex:0 0 auto}
+.candle-time-badge{margin-left:auto;font-size:12px;font-weight:800;line-height:1.2;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 1px rgba(0,0,0,.08);flex:0 0 auto;padding-left:8px}
 .candle-time-badge:empty{display:none}
+.chart-meta-bar.time-at-left .candle-time-badge{order:-1;margin-left:0;margin-right:auto;padding-left:0;padding-right:8px}
 .ind-topbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9;background:#f8fafc}
 .ind-topbar-label{font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap}
 .ml-menu-toggle{position:absolute;top:8px;right:8px;z-index:20;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.12)}
@@ -134,7 +135,11 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-widget:active{cursor:grabbing}
 .ml-widget-label{display:block;font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;line-height:1.1}
 .ml-widget-value{display:block;margin-top:2px;font-size:18px;font-weight:900;color:#0f172a;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ml-widget-value.pos{color:var(--green)}
+.ml-widget-value.neg{color:var(--red)}
+.ml-widget-value.flat{color:#64748b}
 .ml-widget-sub{display:block;margin-top:2px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-widget-sub .pos{color:var(--green)}.ml-widget-sub .neg{color:var(--red)}.ml-widget-sub .flat{color:#64748b}
 .ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left}
 .ml-chart-area{position:relative}
 .ml-speedbar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid #e2e8f0;background:#f8fafc}
@@ -152,16 +157,26 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-lev:disabled{opacity:.45;cursor:default}
 .ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
 .ml-lev-buy{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+.ml-lev-close.ml-lev-sell,.ml-lev-close.ml-lev-buy{background:#fed7aa;color:#9a3412;border-color:#fdba74}
+.ml-lev-blocked{opacity:.28!important;cursor:default;filter:grayscale(.35)}
 .ml-main{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ml-big{min-width:0;min-height:124px;border:none;border-radius:14px;padding:10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-family:inherit;color:#fff;font-weight:900}
 .ml-big:disabled{opacity:.45;cursor:default}
 .ml-big .main{font-size:24px;line-height:1}
 .ml-big .sub{font-size:11px;opacity:.92;line-height:1.15;text-align:center}
+.ml-big .sub.finres-bright-pos,.ml-big-sub.finres-bright-pos{color:#86efac;opacity:1;font-weight:900;text-shadow:0 1px 6px rgba(0,0,0,.35)}
+.ml-big .sub.finres-bright-neg,.ml-big-sub.finres-bright-neg{color:#fca5a5;opacity:1;font-weight:900;text-shadow:0 1px 6px rgba(0,0,0,.35)}
 .ml-big-sell{background:linear-gradient(180deg,#ef4444 0%,#b91c1c 100%)}
 .ml-big-buy{background:linear-gradient(180deg,#22c55e 0%,#15803d 100%)}
+.ml-big-close{background:linear-gradient(180deg,#475569 0%,#1e293b 100%)}
+.ml-big-open-pos.ml-big-sell{background:linear-gradient(180deg,#fb923c 0%,#ea580c 100%)}
+.ml-big-open-pos.ml-big-buy{background:linear-gradient(180deg,#fbbf24 0%,#d97706 100%)}
+.ml-big-open-pos.ml-big-close{background:linear-gradient(180deg,#fb923c 0%,#c2410c 100%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.16),0 0 0 1px rgba(255,237,213,.35)}
 .ml-close-all-wrap{display:flex;align-items:stretch;justify-content:stretch}
 .ml-close-all{width:100%;min-height:124px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#334155;font-size:12px;font-weight:800;cursor:pointer;padding:8px}
 .ml-close-all:hover{background:#f8fafc}
+.ml-close-all-open{background:linear-gradient(180deg,#fb923c 0%,#c2410c 100%);color:#fff;border-color:#ea580c}
+.ml-close-all-open:hover{background:linear-gradient(180deg,#fdba74 0%,#ea580c 100%)}
 .ml-picker{position:absolute;z-index:25;min-width:180px;max-width:280px;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 30px rgba(15,23,42,.18);padding:6px;display:none}
 .ml-picker.open{display:block}
 .ml-picker button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 8px;border-radius:8px;font-size:13px;color:#0f172a;cursor:pointer}
@@ -222,6 +237,21 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
     <div class="ml-menu" id="mlMenu">
       <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
       <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
+      <!-- Боевой режим: по умолчанию тренажёр. Кнопка "Бой" переключает на реальную торговлю T-Bank API прямо из HTML. -->
+      <div class="ml-menu-row" style="margin-top:8px"><button class="ml-menu-btn" id="battleToggleBtn" onclick="toggleBattleModeUI()">Бой</button></div>
+      <div class="ml-menu-section" id="battleSection" style="display:none">
+        <div class="ml-menu-title">Боевой режим (T-Bank)</div>
+        <div class="ml-menu-note" id="battleModeNote">Работает напрямую с T-Bank Invest API прямо из этого HTML (как в MultiLogicTrade). В обычном режиме ничего не меняется: сделки локальные (симуляция).</div>
+        <div class="ml-menu-grid" style="margin-top:8px">
+          <label class="ml-menu-field" style="grid-column:1/-1"><span>Токен T-Bank</span><input id="battleTokenInp" type="password" placeholder="Вставьте токен один раз" autocomplete="off" /></label>
+          <label class="ml-menu-field" style="grid-column:1/-1"><span>Счёт</span><select id="battleAccountSel"><option value="">— сначала загрузите счета —</option></select></label>
+        </div>
+        <div class="ml-menu-row" style="margin-top:8px">
+          <button class="ml-menu-btn" onclick="loadBattleAccounts()">Загрузить счета</button>
+          <button class="ml-menu-btn primary" id="battleEnterBtn" onclick="enterBattleMode()">Войти в бой</button>
+        </div>
+        <div class="ml-menu-note" id="battleStatus" style="margin-top:8px;color:#475569;white-space:pre-wrap"></div>
+      </div>
       <div class="ml-menu-section">
         <div class="ml-menu-title">Индикаторы / сделки</div>
         <div class="ml-menu-row"><button class="ml-menu-btn" id="indToggleBtn" onclick="toggleIndPanel()">Показать индикаторы</button></div>
@@ -255,7 +285,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
   </div>
   <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
   <div id="noDataWarn" class="meta" style="display:none;color:#991b1b;background:#fef2f2"></div>
-  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span class="chart-time-center"><span id="candleTimeBadge" class="candle-time-badge"></span></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span></div>
+  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span><span id="candleTimeBadge" class="candle-time-badge"></span></div>
   <div class="ml-speedbar" id="speedBar">
     <div class="ml-speed">
       <span class="ml-speed-label" id="speedLabel">1с</span>
@@ -289,6 +319,32 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
   </div>
 </div>
 <script>
+// Диагностика экспортного HTML: показывает ошибку на экране, чтобы пустой экран не был "тихим".
+window.addEventListener('error', function(ev){
+  try{
+    var msg = (ev && ev.message ? ev.message : 'Unknown error') + (ev && ev.filename ? ' @' + ev.filename + ':' + ev.lineno : '');
+    console.error('Export runtime error', ev && ev.error || ev);
+    var box = document.getElementById('exportErrorBox');
+    if(!box){
+      box = document.createElement('div');
+      box.id = 'exportErrorBox';
+      box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fee2e2;color:#991b1b;border:1px solid #ef4444;border-radius:10px;padding:10px;font:12px/1.4 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto';
+      document.body.appendChild(box);
+    }
+    box.textContent = 'Ошибка в экспортном HTML: ' + msg + '\\n' + ((ev && ev.error && ev.error.stack) ? ev.error.stack : '');
+  }catch(_e){}
+});
+window.addEventListener('unhandledrejection', function(ev){
+  try{
+    var r = ev && ev.reason;
+    var msg = (r && (r.stack || r.message)) ? (r.stack || r.message) : String(r);
+    console.error('Export unhandled rejection', r);
+    var box = document.getElementById('exportErrorBox');
+    if(!box){ box = document.createElement('div'); box.id='exportErrorBox'; box.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fee2e2;color:#991b1b;border:1px solid #ef4444;border-radius:10px;padding:10px;font:12px/1.4 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto'; document.body.appendChild(box); }
+    box.textContent = 'Ошибка в экспортном HTML (promise): ' + msg;
+  }catch(_e){}
+});
+
 const DATA = ${json};
 
 const SPEEDS=[[20,'Макс'],[50,'0.05с'],[100,'0.1с'],[250,'0.25с'],[500,'0.5с'],[1000,'1с'],[2000,'2с'],[3000,'3с'],[5000,'5с'],[10000,'10с']];
@@ -319,9 +375,18 @@ const state={
   indicatorSeries: [],
   reversed: false,
   signalCloseFlash: null,
+  // ---- Боевой режим (T-Bank) для экспортированного HTML ----
+  // По умолчанию режим тренажёра. Боевой режим включается только явно из меню.
+  battleMode: false,
+  battleBusy: false,
+  battleToken: '',
+  battleAccounts: [],
+  battleAccountId: '',
+  battleInstrumentId: null,
+  battleQtyLots: 0,
 };
-const LEV_SELL = [10,9,8,7,6,5,4,3,2,1];
-const LEV_BUY  = [1,2,3,4,5,6,7,8,9,10];
+const LEV_SELL = [5,4,3,2,1,10,9,8,7,6]; // 2 rows swapped for symmetry with buy (1x near center)
+const LEV_BUY  = [6,7,8,9,10,1,2,3,4,5]; // 2 rows swapped for symmetry with sell (1x near center)
 const MOBILE_LAYOUT_KEY = 'ml-trainer-export-layout-v1';
 let widgetDrag = null;
 let suppressWidgetClick = false;
@@ -357,13 +422,13 @@ function updateCandleTimeBadge(){
   const c=candles(); const i=state.visibleCount-1;
   if(!c.length||i<0||i>=c.length){
     el.textContent='';
-    if(bar){ bar.style.backgroundColor=''; bar.style.color=''; bar.style.borderColor=''; }
+    if(bar){ bar.style.backgroundColor=''; bar.style.color=''; bar.style.borderColor=''; bar.classList.toggle('time-at-left', !!state.reversed); }
     return;
   }
   const dt=c[i][0]; const d=new Date(dt);
   if(Number.isNaN(d.getTime())){
     el.textContent=String(dt);
-    if(bar){ bar.style.backgroundColor=''; bar.style.color=''; bar.style.borderColor=''; }
+    if(bar){ bar.style.backgroundColor=''; bar.style.color=''; bar.style.borderColor=''; bar.classList.toggle('time-at-left', !!state.reversed); }
     return;
   }
   const hh=String(d.getHours()).padStart(2,'0'), mm=String(d.getMinutes()).padStart(2,'0');
@@ -417,7 +482,8 @@ function lastTradeHold(){ for(let i=state.trades.length-1;i>=0;i--){ const t=sta
 function annualPct(){
   const pct=totalPnlPct(); if(pct==null) return null;
   const c=candles(); if(!c.length) return null;
-  const start = state.playIndex>0 && c[state.playIndex] ? dtMs(c[state.playIndex][0]) : (state.trades[0]?dtMs(state.trades[0].openDt):NaN);
+  const start = state.playbackStartDt ? dtMs(state.playbackStartDt)
+    : (state.trades.length ? dtMs(state.trades[0].openDt) : NaN);
   const end = dtMs(curDt());
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start) return null;
   const days=(end-start)/86400000; if(days<=0) return null;
@@ -550,6 +616,242 @@ function toggleMenu(force){
   state.menuOpen = typeof force === 'boolean' ? force : !state.menuOpen;
   const m=document.getElementById('mlMenu'); if(m) m.classList.toggle('open', !!state.menuOpen);
 }
+
+// =========================
+// Боевой режим (T-Bank) для экспортированного HTML
+// ВАЖНО ДЛЯ ЧЕЛОВЕКА:
+// - Это отдельный режим поверх того же тренажёра.
+// - В обычном режиме ничего не меняется: сделки симулируются локально.
+// - Работает прямо из HTML через fetch (как в MultiLogicTrade). Если браузер/CORS блокирует запрос,
+//   показываем понятную ошибку и НЕ ломаем тренажёр.
+// - Токен не пишем в текстовый файл. Сохраняем локально в localStorage браузера в обфусцированном виде
+//   (base64 от encodeURIComponent), чтобы не хранить plain-text и не спрашивать повторно.
+// =========================
+const BATTLE_TOKEN_KEY = 'mlt_export_tbank_token_v1';
+const BATTLE_ACCOUNT_KEY = 'mlt_export_tbank_account_v1';
+const BATTLE_API_BASES = [
+  'https://invest-public-api.tbank.ru/rest/',
+  'https://invest-public-api.t-invest.ru/rest/',
+  'https://invest-public-api.tinkoff.ru/rest/'
+];
+
+function battleSetStatus(msg, isErr){ const el = document.getElementById('battleStatus');
+  if(!el) return;
+  el.textContent = msg || '';
+  el.style.color = isErr ? '#b91c1c' : '#475569';
+}
+
+function battleEncodeToken(token){
+  try { return btoa(unescape(encodeURIComponent(String(token||'')))); } catch(_) { return String(token||''); }
+}
+function battleDecodeToken(v){
+  try { return decodeURIComponent(escape(atob(String(v||'')))); } catch(_) { return String(v||''); }
+}
+function battleSaveToken(token){
+  try { localStorage.setItem(BATTLE_TOKEN_KEY, battleEncodeToken(token)); } catch(_) {}
+}
+function battleLoadToken(){
+  try { const v = localStorage.getItem(BATTLE_TOKEN_KEY); return v ? battleDecodeToken(v) : ''; } catch(_) { return ''; }
+}
+function battleSaveAccount(id){
+  try { localStorage.setItem(BATTLE_ACCOUNT_KEY, String(id||'')); } catch(_) {}
+}
+function battleLoadAccount(){
+  try { return localStorage.getItem(BATTLE_ACCOUNT_KEY) || ''; } catch(_) { return ''; }
+}
+
+async function tbankRequest(methodPath, body){
+  const token = (state.battleToken || battleLoadToken() || '').trim();
+  if(!token) throw new Error('Нет токена T-Bank. Введите токен в меню.');
+  let lastErr = null;
+  for(const base of BATTLE_API_BASES){
+    try{
+      const r = await fetch(base + methodPath, {
+        method:'POST',
+        headers:{ 'content-type':'application/json', 'Authorization':'Bearer ' + token },
+        body: JSON.stringify(body||{})
+      });
+      const txt = await r.text();
+      let data = null;
+      try { data = txt ? JSON.parse(txt) : null; } catch(_) { data = { raw: txt }; }
+      if(!r.ok){
+        const msg = (data && (data.message || data.description || data.code)) || ('HTTP ' + r.status);
+        throw new Error(msg);
+      }
+      return data;
+    }catch(e){
+      lastErr = e;
+    }
+  }
+  throw (lastErr || new Error('Не удалось выполнить запрос к T-Bank API.'));
+}
+
+function battleSyncUI(){
+  const btn = document.getElementById('battleToggleBtn');
+  if(btn) btn.textContent = state.battleMode ? 'Режим тренажёра' : 'Бой';
+  const enterBtn = document.getElementById('battleEnterBtn');
+  if(enterBtn) enterBtn.textContent = state.battleMode ? 'Выйти из боя' : 'Войти в бой';
+  const sec = document.getElementById('battleSection');
+  if(sec) sec.style.display = (state._battleSectionOpen ? 'block' : 'none');
+}
+
+function toggleBattleModeUI(){
+  if(state.battleMode){
+    enterBattleMode(); // выполняем вход/выход из боя
+    return;
+  }
+  state._battleSectionOpen = !state._battleSectionOpen;
+  if(state._battleSectionOpen){
+    const inp = document.getElementById('battleTokenInp');
+    const saved = battleLoadToken();
+    if(inp && !inp.value && saved) inp.value = saved;
+    const sel = document.getElementById('battleAccountSel');
+    const savedAcc = battleLoadAccount();
+    if(sel && savedAcc && !sel.value) sel.value = savedAcc;
+    battleSetStatus('Введите токен (один раз) и загрузите счета.', false);
+  }
+  battleSyncUI();
+}
+
+async function loadBattleAccounts(){
+  try{
+    const inp = document.getElementById('battleTokenInp');
+    const token = (inp && inp.value ? inp.value : '').trim() || battleLoadToken();
+    if(!token){ battleSetStatus('Введите токен T-Bank.', true); return; }
+    state.battleToken = token;
+    battleSetStatus('Загружаю счета...', false);
+    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts', {});
+    const accounts = Array.isArray(data && data.accounts) ? data.accounts : [];
+    state.battleAccounts = accounts.map(a => ({ id: a.id || a.accountId || '', name: a.name || a.id || 'Счёт', status: a.status || '' }));
+    const sel = document.getElementById('battleAccountSel');
+    if(sel){
+      sel.innerHTML = '<option value="">— выберите счёт —</option>' + state.battleAccounts.map(a =>
+        '<option value="'+String(a.id).replace(/"/g,'&quot;')+'">'+String(a.name||a.id)+'</option>'
+      ).join('');
+      const saved = battleLoadAccount();
+      if(saved && state.battleAccounts.some(a=>String(a.id)===String(saved))) sel.value = saved;
+    }
+    if(!state.battleAccounts.length){ battleSetStatus('Счета не найдены. Проверьте токен.', true); return; }
+    battleSaveToken(token);
+    battleSetStatus('Счета загружены. Токен сохранён локально. Можно входить в бой.', false);
+  }catch(e){
+    console.error('battle load accounts error', e);
+    battleSetStatus('Ошибка T-Bank: ' + (e && e.message ? e.message : e) + ' Проверьте токен и доступ к T-Bank API из браузера (CORS/сеть).', true);
+  }
+}
+
+async function enterBattleMode(){
+  try{
+    if(state.battleMode){
+      state.battleMode = false;
+      battleSetStatus('Боевой режим выключен. Возврат в режим тренажёра.', false);
+      battleSyncUI();
+      render();
+      return;
+    }
+    const inp = document.getElementById('battleTokenInp');
+    const token = (inp && inp.value ? inp.value : '').trim() || battleLoadToken();
+    if(!token){ battleSetStatus('Введите токен T-Bank для входа в бой.', true); return; }
+    state.battleToken = token;
+    const sel = document.getElementById('battleAccountSel');
+    const accId = sel && sel.value ? sel.value : battleLoadAccount();
+    if(!accId){ battleSetStatus('Выберите счёт (сначала загрузите счета).', true); return; }
+    state.battleAccountId = accId;
+    if(!state.battleAccounts.length){
+      await loadBattleAccounts();
+      if(!state.battleAccounts.length) return;
+    }
+    battleSaveToken(token);
+    battleSaveAccount(accId);
+    state.battleInstrumentId = null;
+    state.battleMode = true;
+    battleSetStatus('Боевой режим включён. Сделки будут отправляться на счёт T-Bank.', false);
+    battleSyncUI();
+    render();
+  }catch(e){
+    console.error('enter battle error', e);
+    battleSetStatus('Не удалось войти в боевой режим: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+async function resolveBattleInstrumentId(){
+  const sec = secData();
+  if(!sec) throw new Error('Не выбрана бумага.');
+  const query = String(sec.name || sec.code || sec.ticker || '').trim();
+  if(!query) throw new Error('У бумаги нет тикера/имени для поиска в T-Bank.');
+  const cacheKey = query.toUpperCase();
+  if(state.battleInstrumentId && state._battleInstrumentQuery === cacheKey) return state.battleInstrumentId;
+  const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.InstrumentsService/FindInstrument', { query: query });
+  const instruments = Array.isArray(data && data.instruments) ? data.instruments : [];
+  const exact = instruments.find(x => String(x.ticker||'').toUpperCase() === cacheKey) || instruments[0];
+  if(!exact || !(exact.uid || exact.figi)){
+    throw new Error('Инструмент не найден в T-Bank по тикеру: ' + query);
+  }
+  state.battleInstrumentId = exact.uid || exact.figi;
+  state._battleInstrumentQuery = cacheKey;
+  state._battleInstrumentLot = Math.max(1, Number(exact.lot) || 1);
+  return state.battleInstrumentId;
+}
+
+async function placeBattleOrder(side, leverage){
+  // buy  -> ORDER_DIRECTION_BUY
+  // sell -> ORDER_DIRECTION_SELL
+  if(state.battleBusy) return;
+  const p = curPrice();
+  if(p==null){ battleSetStatus('Нет текущей цены для сделки.', true); return; }
+  const accId = state.battleAccountId || battleLoadAccount();
+  if(!accId){ battleSetStatus('Не выбран счёт T-Bank.', true); return; }
+  state.battleBusy = true;
+  battleSetStatus('Отправляю заявку в T-Bank...', false);
+  try{
+    const instrumentId = await resolveBattleInstrumentId();
+    const isClose = (state.position === 'long' || state.position === 'short');
+    let direction;
+    let action;
+    if(isClose){
+      direction = (state.position === 'long') ? 'ORDER_DIRECTION_SELL' : 'ORDER_DIRECTION_BUY';
+      action = 'close';
+    } else {
+      direction = (side === 'long') ? 'ORDER_DIRECTION_BUY' : 'ORDER_DIRECTION_SELL';
+      action = 'open';
+    }
+    const lot = Math.max(1, Number(state._battleInstrumentLot) || 1);
+    let qtyLots;
+    if(action === 'close'){
+      qtyLots = Math.max(1, Math.round((Number(state.qty) || 0) / lot) || 1);
+    } else {
+      const frac = leveragedFraction(leverage || 1);
+      const qtyUnits = Math.max(1, Math.floor((state.nominalDeposit * frac) / p));
+      qtyLots = Math.max(1, Math.floor(qtyUnits / lot));
+    }
+
+    const body = {
+      accountId: accId,
+      instrumentId: instrumentId,
+      quantity: String(qtyLots),
+      direction: direction,
+      orderType: 'ORDER_TYPE_MARKET',
+      orderId: String(Date.now()) + '-' + Math.random().toString(16).slice(2)
+    };
+    const res = await tbankRequest('tinkoff.public.invest.api.contract.v1.OrdersService/PostOrder', body);
+    const dt = curDt() || new Date().toISOString();
+    if(action === 'close'){
+      executeOrder(state.position === 'long' ? 'short' : 'long', 'close', dt, p, 1);
+    } else {
+      executeOrder(side, 'open', dt, p, leverage || 1);
+      state.qty = Math.max(1, qtyLots * lot);
+      state.entryCommission = commission(p, state.qty);
+    }
+    battleSetStatus('Заявка T-Bank отправлена: ' + direction.replace('ORDER_DIRECTION_','') + ', лотов=' + qtyLots + '.', false);
+    render();
+    return res;
+  }catch(e){
+    console.error('battle order error', e);
+    battleSetStatus('Ошибка заявки T-Bank: ' + (e && e.message ? e.message : e) + ' Позиция в тренажёре не изменена (если заявка не ушла).', true);
+  }finally{
+    state.battleBusy = false;
+  }
+}
 function toggleIndPanel(){
   state.indOpen = !state.indOpen;
   const w=document.getElementById('indWrap'); if(w) w.classList.toggle('open', !!state.indOpen);
@@ -661,8 +963,21 @@ function renderLeverageButtons(){
   const sell=document.getElementById('sellLev');
   const buy=document.getElementById('buyLev');
   const can = canTradeNow();
-  if(sell) sell.innerHTML = LEV_SELL.map(l=>'<button type="button" class="ml-lev ml-lev-sell" '+(can?'':'disabled')+' onclick="sell('+l+')" title="'+esc(leverageTitle(l))+'">'+l+'x</button>').join('');
-  if(buy) buy.innerHTML = LEV_BUY.map(l=>'<button type="button" class="ml-lev ml-lev-buy" '+(can?'':'disabled')+' onclick="buy('+l+')" title="'+esc(leverageTitle(l))+'">'+l+'x</button>').join('');
+  const hasPos = state.position !== 'flat';
+  const buyIsClose = state.position==='long';
+  const sellIsClose = state.position==='short';
+  if(sell) sell.innerHTML = LEV_SELL.map(l=>{
+    const cls = 'ml-lev ml-lev-sell' + (sellIsClose?' ml-lev-close':'');
+    const dis = (sellIsClose ? !can : (state.position==='long' ? true : !can)) ? 'disabled ' : '';
+    const action = sellIsClose ? 'closeAllPositions()' : ('sell('+l+')');
+    return '<button type="button" class="'+cls+'" '+dis+'onclick="'+action+'" title="'+(sellIsClose?'Закрыть позицию':leverageTitle(l))+'">'+l+'x</button>';
+  }).join('');
+  if(buy) buy.innerHTML = LEV_BUY.map(l=>{
+    const cls = 'ml-lev ml-lev-buy' + (buyIsClose?' ml-lev-close':'');
+    const dis = (buyIsClose ? !can : (state.position==='short' ? true : !can)) ? 'disabled ' : '';
+    const action = buyIsClose ? 'closeAllPositions()' : ('buy('+l+')');
+    return '<button type="button" class="'+cls+'" '+dis+'onclick="'+action+'" title="'+(buyIsClose?'Закрыть позицию':leverageTitle(l))+'">'+l+'x</button>';
+  }).join('');
 }
 
 const chartScrub = { active:false, pointerId:-1, lastX:0 };
@@ -759,7 +1074,13 @@ function setSpeed(ms){
   const lbl=document.getElementById('speedLabel'); if(lbl){ lbl.textContent=(SPEEDS[state.speedIdx]||SPEEDS[5]||[1000,'1с'])[1]; }
   if(state.playing){ stopTimer(); startTimer(); }
 }
-function onSpeedRange(idx){ idx=Math.max(0,Math.min(SPEEDS.length-1,+idx||0)); setSpeed(SPEEDS[idx][0]); render(); }
+function onSpeedRange(idx){ idx=Math.max(0,Math.min(SPEEDS.length-1,+idx||0)); setSpeed(SPEEDS[idx][0]); 
+  try{
+    const t=battleLoadToken(); if(t){ state.battleToken=t; const inp=document.getElementById('battleTokenInp'); if(inp) inp.value=t; }
+    const a=battleLoadAccount(); if(a){ state.battleAccountId=a; const sel=document.getElementById('battleAccountSel'); if(sel) sel.value=a; }
+    battleSyncUI();
+  }catch(_e){ /* не ломаем экспорт */ }
+  render(); }
 function toggleDirection(){ state.reversed=!state.reversed; render(); }
 
 function startTimer(){ stopTimer(); state.timer=setInterval(tick, state.speedMs); }
@@ -782,7 +1103,13 @@ function startPause(){
 }
 
 function resetBlock(){ resetForTf(); }
-function closeAllPositions(){ if(state.position==='flat' || !canTradeNow()) return; const side = state.position==='long' ? 'short' : 'long'; scheduleOrder(side,'close'); render(); }
+function closeAllPositions(){ 
+  if(state.position==='flat' || !canTradeNow()) return; 
+  const side = state.position==='long' ? 'short' : 'long'; 
+  if(state.battleMode){ void placeBattleOrder(side, 1); return; }
+  scheduleOrder(side,'close'); 
+  render(); 
+}
 
 function tick(){
   if(!state.playing) return;
@@ -846,13 +1173,19 @@ function executeOrder(side,action,dt,price,leverage){
 }
 
 function buy(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('buy'); flashTradeBtnOnce('buy');
+  // Боевой режим: отправляем рыночную заявку в T-Bank, локальную позицию не меняем заранее.
+  if(state.battleMode){ void placeBattleOrder('long', leverage||1); return; }
+  // По просьбе пользователя: при открытой LONG кнопка "Купить" становится "Закрыть" (противоположная кнопка "Продать" не меняется).
   if(state.position==='long'){ scheduleOrder('short','close'); return; }
-  if(state.position==='short'){ scheduleOrder('long','close'); return; }
+  if(state.position==='short'){ return; }
   scheduleOrder('long','open', leverage||1);
 }
 function sell(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('sell'); flashTradeBtnOnce('sell');
+  // Боевой режим: отправляем рыночную заявку в T-Bank, локальную позицию не меняем заранее.
+  if(state.battleMode){ void placeBattleOrder('short', leverage||1); return; }
+  // По просьбе пользователя: при открытой SHORT кнопка "Продать" становится "Закрыть" (противоположная кнопка "Купить" не меняется).
   if(state.position==='short'){ scheduleOrder('long','close'); return; }
-  if(state.position==='long'){ scheduleOrder('short','close'); return; }
+  if(state.position==='long'){ return; }
   scheduleOrder('short','open', leverage||1);
 }
 
@@ -935,9 +1268,10 @@ function render(){
   const gTotalPct=document.getElementById('gTotalPct');
   if(gTotalPct){
     gTotalPct.innerHTML = (totalPct==null?'':('<span class="'+pnlClass(totalPct)+'">'+fmtPct(totalPct)+'</span>'));
+    gTotalPct.className = 'ml-widget-sub ' + pnlClass(totalPct);
   }
   const annualWidget=document.getElementById('annualWidget');
-  if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+pnlClass(annual); }
+  if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+pnlClass(annual); applyPnlWidgetStyle(annualWidget, annual, 'pct'); }
   const holdWidget=document.getElementById('holdWidget');
   const showUnreal = state.position!=='flat';
   const lastH = lastTradeHold();
@@ -947,20 +1281,40 @@ function render(){
 
   const curPriceEl=document.getElementById('curPrice'); if(curPriceEl) curPriceEl.textContent=fmtPrice(curPrice());
 
-  const hasPrice = curPrice()!=null;
+    const hasPrice = curPrice()!=null;
   const canTrade = canTradeNow();
   const buyBtn=document.getElementById('buyBtn'); const sellBtn=document.getElementById('sellBtn');
-  if(buyBtn){ buyBtn.disabled=!canTrade; buyBtn.className='ml-big ml-big-buy'; }
-  if(sellBtn){ sellBtn.disabled=!canTrade; sellBtn.className='ml-big ml-big-sell'; }
+  const hasPos = state.position !== 'flat';
+  const u = unrealizedMoney();
+  const up = unrealizedPct();
+  const unrealText = (u==null ? '-' : fmtMoney(u)) + (up==null ? '' : ' ('+fmtPct(up)+')');
+  // При LONG: "Купить" становится "Закрыть" (закрывает лонг), "Продать" остаётся "Продать" и НЕ закрывает.
+  // При SHORT: наоборот.
+  const buyIsClose = state.position==='long';
+  const sellIsClose = state.position==='short';
+  if(buyBtn){ buyBtn.disabled = buyIsClose ? !canTrade : (state.position==='short' ? true : !canTrade); buyBtn.className='ml-big ml-big-buy' + (buyIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); }
+  if(sellBtn){ sellBtn.disabled = sellIsClose ? !canTrade : (state.position==='long' ? true : !canTrade); sellBtn.className='ml-big ml-big-sell' + (sellIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); }
   const menuInfo=document.getElementById('menuPosInfo');
-  if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет бумаг/данных'); }
+  if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет данных/свечей'); }
   const buyMain=document.getElementById('buyMain'); const sellMain=document.getElementById('sellMain');
-  if(buyMain) buyMain.textContent = state.position==='long' ? 'ЗАКРЫТЬ' : 'КУПИТЬ';
-  if(sellMain) sellMain.textContent = state.position==='short' ? 'ЗАКРЫТЬ' : 'ПРОДАТЬ';
-  const holdSub = state.position!=='flat' ? fmtHold(currentHoldMs(), currentHoldBars()) : null;
+  if(buyMain) buyMain.textContent = buyIsClose ? 'ЗАКРЫТЬ' : 'КУПИТЬ';
+  if(sellMain) sellMain.textContent = sellIsClose ? 'ЗАКРЫТЬ' : 'ПРОДАТЬ';
+  const holdSub = hasPos ? fmtHold(currentHoldMs(), currentHoldBars()) : null;
   const buySub=document.getElementById('buySub'); const sellSub=document.getElementById('sellSub');
-  if(buySub) buySub.textContent = holdSub || leverageTitle(1);
-  if(sellSub) sellSub.textContent = holdSub || leverageTitle(1);
+  if(buySub){
+    buySub.textContent = buyIsClose ? unrealText : (state.position==='short' ? (holdSub || leverageTitle(1)) : leverageTitle(1));
+    buySub.style.color = buyIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
+    buySub.style.fontWeight = buyIsClose ? '900' : '';
+    buySub.style.opacity = buyIsClose ? '1' : '';
+    buySub.style.textShadow = buyIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
+  }
+  if(sellSub){
+    sellSub.textContent = sellIsClose ? unrealText : (state.position==='long' ? (holdSub || leverageTitle(1)) : leverageTitle(1));
+    sellSub.style.color = sellIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
+    sellSub.style.fontWeight = sellIsClose ? '900' : '';
+    sellSub.style.opacity = sellIsClose ? '1' : '';
+    sellSub.style.textShadow = sellIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
+  }
 
   const startBtn=document.getElementById('startBtn');
   if(startBtn){
@@ -978,7 +1332,15 @@ function render(){
   }
 
   const closeAllBtn=document.getElementById('closeAllBtn');
-  if(closeAllBtn){ closeAllBtn.disabled = !canTrade || state.position==='flat'; }
+  if(closeAllBtn){
+    closeAllBtn.disabled = !canTrade || state.position==='flat';
+    closeAllBtn.classList.toggle('ml-close-all-open', hasPos);
+    closeAllBtn.textContent = hasPos ? unrealText : 'X';
+    closeAllBtn.title = hasPos ? 'Закрыть позицию' : 'Закрыть все позиции';
+    closeAllBtn.style.background = hasPos ? ((u??0) >= 0 ? 'linear-gradient(180deg,#16a34a 0%,#166534 100%)' : 'linear-gradient(180deg,#dc2626 0%,#991b1b 100%)') : '';
+    closeAllBtn.style.borderColor = hasPos ? ((u??0) >= 0 ? '#16a34a' : '#dc2626') : '';
+    closeAllBtn.style.color = hasPos ? '#fff' : '';
+  }
 
   const pEl=document.getElementById('pending');
   if(pEl){
