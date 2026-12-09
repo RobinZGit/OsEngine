@@ -25,76 +25,78 @@
               [class.paper-item-open]="isPaperExpanded(paper.security_id)"
               [class.sig-inactive]="!isPaperActive(paper.security_id)"
             >
-              @if (isPaperToggleable(paper.security_id)) {
-                <label
-                  class="sig-active-toggle paper-active-toggle"
-                  [title]="
-                    isPaperActive(paper.security_id)
-                      ? 'Активная бумага участвует в торговле логики. Снять — исключить из входов/выходов.'
-                      : 'Неактивная бумага исключена из входов/выходов. Поставить — включить обратно.'
-                  "
+              <div class="paper-row">
+                @if (isPaperToggleable(paper.security_id)) {
+                  <label
+                    class="sig-active-toggle paper-active-toggle"
+                    [title]="
+                      isPaperActive(paper.security_id)
+                        ? 'Активная бумага участвует в торговле логики. Снять — исключить из входов/выходов.'
+                        : 'Неактивная бумага исключена из входов/выходов. Поставить — включить обратно.'
+                    "
+                  >
+                    <input
+                      type="checkbox"
+                      [checked]="isPaperActive(paper.security_id)"
+                      [disabled]="isPaperActiveSaving(paper.security_id)"
+                      (change)="togglePaperActive(paper, $event)"
+                    />
+                  </label>
+                }
+                <button
+                  type="button"
+                  class="paper-item-toggle"
+                  (click)="togglePaper($event, paper.security_id)"
                 >
-                  <input
-                    type="checkbox"
-                    [checked]="isPaperActive(paper.security_id)"
-                    [disabled]="isPaperActiveSaving(paper.security_id)"
-                    (change)="togglePaperActive(paper, $event)"
-                  />
-                </label>
-              }
-              <button
-                type="button"
-                class="paper-item-toggle"
-                (click)="togglePaper($event, paper.security_id)"
-              >
-                <span
-                  class="signals-chevron"
-                  [class.open]="isPaperExpanded(paper.security_id)"
-                  aria-hidden="true"
-                >▸</span>
-                <strong>{{ paper.security_prefix || paper.security_name }}</strong>
-                <span class="paper-name-muted">{{ paper.security_name }}</span>
-                <span
-                  class="trade-pnl paper-pnl"
-                  [class.trade-pnl-pos]="paper.pnl > 0"
-                  [class.trade-pnl-neg]="paper.pnl < 0"
-                  title="Реализованный финансовый результат (закрытия)"
-                >
-                  {{ formatPnl(paper.pnl) }}
-                  @if (paperPnlPct(paper.pnl) != null) {
-                    <span class="pnl-deposit-pct">({{ formatPnlPct(paperPnlPct(paper.pnl)) }})</span>
-                  }
-                </span>
-                <span
-                  class="paper-open-qty"
-                  [class.paper-open-qty-zero]="paper.open_qty === 0"
-                  title="Открытый остаток позиции (лонг +, шорт −)"
-                >
-                  ост. {{ formatOpenQty(paper.open_qty) }}
-                </span>
-                <span
-                  class="paper-mtm"
-                  [class.paper-mtm-zero]="paper.position_value === 0"
-                  title="Остаток в деньгах (|ост.| × цена)"
-                >
-                  сум. {{ formatMoney(paper.position_value) }}
-                </span>
-                <span
-                  class="paper-last-px"
-                  [class.paper-last-px-empty]="paper.last_price == null"
-                  title="Текущая цена (тест — на конец периода, бой — последняя свеча)"
-                >
-                  @if (paper.last_price != null) {
-                    цена {{ formatMoney(paper.last_price) }}
-                  } @else {
-                    цена —
-                  }
-                </span>
-                <span class="paper-comm" title="Комиссия по сделкам бумаги">
-                  ком. {{ formatMoney(paper.commission) }}
-                </span>
-                <span class="paper-trades-meta">{{ paper.trade_count }} сд.</span>
-              </button>
+                  <span
+                    class="signals-chevron"
+                    [class.open]="isPaperExpanded(paper.security_id)"
+                    aria-hidden="true"
+                  >▸</span>
+                  <strong>{{ paper.security_prefix || paper.security_name }}</strong>
+                  <span class="paper-name-muted">{{ paper.security_name }}</span>
+                  <span
+                    class="trade-pnl paper-pnl"
+                    [class.trade-pnl-pos]="paper.pnl > 0"
+                    [class.trade-pnl-neg]="paper.pnl < 0"
+                    title="Реализованный финансовый результат (закрытия)"
+                  >
+                    {{ formatPnl(paper.pnl) }}
+                    @if (paperPnlPct(paper.pnl) != null) {
+                      <span class="pnl-deposit-pct">({{ formatPnlPct(paperPnlPct(paper.pnl)) }})</span>
+                    }
+                  </span>
+                  <span
+                    class="paper-open-qty"
+                    [class.paper-open-qty-zero]="paper.open_qty === 0"
+                    title="Открытый остаток позиции (лонг +, шорт −)"
+                  >
+                    ост. {{ formatOpenQty(paper.open_qty) }}
+                  </span>
+                  <span
+                    class="paper-mtm"
+                    [class.paper-mtm-zero]="paper.position_value === 0"
+                    title="Остаток в деньгах (|ост.| × цена)"
+                  >
+                    сум. {{ formatMoney(paper.position_value) }}
+                  </span>
+                  <span
+                    class="paper-last-px"
+                    [class.paper-last-px-empty]="paper.last_price == null"
+                    title="Текущая цена (тест — на конец периода, бой — последняя свеча)"
+                  >
+                    @if (paper.last_price != null) {
+                      цена {{ formatMoney(paper.last_price) }}
+                    } @else {
+                      цена —
+                    }
+                  </span>
+                  <span class="paper-comm" title="Комиссия по сделкам бумаги">
+                    ком. {{ formatMoney(paper.commission) }}
+                  </span>
+                  <span class="paper-trades-meta">{{ paper.trade_count }} сд.</span>
+                </button>
+              </div>
 
               @if (isPaperExpanded(paper.security_id)) {
                 <div class="paper-chart-wrap" [attr.data-chart-tick]="chartTick">

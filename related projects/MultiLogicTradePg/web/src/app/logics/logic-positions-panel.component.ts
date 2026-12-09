@@ -179,11 +179,15 @@ export class LogicPositionsPanelComponent implements OnChanges {
   @Input() trades: LogicTradeRow[] = [];
 
   /**
-   * Финрез/комиссия из той же сводки, что колонка «Финрез теста» (/pnl-summary).
+   * Финрез/комиссия из той же сводки, что колонки «Финрез теста»/«Финрез» (/pnl-summary).
    * Если заданы — шапка панели совпадает с главной таблицей (даже пока сделки ещё грузятся).
+   * Для live это особенно важно: список сделок панели ограничен 200, а сводка — по всем сделкам.
    */
   @Input() summaryFinancialResult: number | null = null;
   @Input() summaryCommission: number | null = null;
+  /** Период из pnl-summary (все сделки), чтобы % годовых не считался по урезанному окну сделок. */
+  @Input() summaryPeriodFrom: string | null = null;
+  @Input() summaryPeriodTo: string | null = null;
 
   /**
    * Live equity from /logic-trades/equity-curve (champion closes only).
@@ -398,6 +402,8 @@ export class LogicPositionsPanelComponent implements OnChanges {
       changes['testPeriodTo'] ||
       changes['summaryFinancialResult'] ||
       changes['summaryCommission'] ||
+      changes['summaryPeriodFrom'] ||
+      changes['summaryPeriodTo'] ||
       changes['summaryEquityTotal'] ||
       changes['summaryEquityCommission'] ||
       changes['summaryEquityInitialBalance'] ||
@@ -920,16 +926,17 @@ export class LogicPositionsPanelComponent implements OnChanges {
   }
 
   displayFinancialResult(): number {
-    // Тест: та же цифра, что колонка «Финрез теста» (pnl-summary по run_id).
-    // Fallback — сумма загруженных сделок панели.
-    if (this.isTest && this.summaryFinancialResult != null && Number.isFinite(this.summaryFinancialResult)) {
+    // Шапка панели = колонка главной таблицы (/pnl-summary) в обоих режимах:
+    // тест — последний прогон, бой — все боевые сделки. Fallback — сумма загруженных
+    // сделок (live-список ограничен 200, поэтому без сводки цифры расходятся).
+    if (this.summaryFinancialResult != null && Number.isFinite(this.summaryFinancialResult)) {
       return Number(this.summaryFinancialResult);
     }
     return this.totalFinancialResult();
   }
 
   displayCommission(): number {
-    if (this.isTest && this.summaryCommission != null && Number.isFinite(this.summaryCommission)) {
+    if (this.summaryCommission != null && Number.isFinite(this.summaryCommission)) {
       return Number(this.summaryCommission);
     }
     return this.totalCommission();
@@ -943,17 +950,23 @@ export class LogicPositionsPanelComponent implements OnChanges {
       // 1) текущий/последний прогон в UI  2) даты из pnl-summary  3) по тестовым сделкам
       const from =
         asDateOnly(this.backtestRun?.date_from) ??
+        asDateOnly(this.summaryPeriodFrom) ??
         asDateOnly(this.testPeriodFrom) ??
         this.tradesDateBound('from');
       const to =
         asDateOnly(this.backtestRun?.current_bar_dt) ??
         asDateOnly(this.backtestRun?.date_to) ??
+        asDateOnly(this.summaryPeriodTo) ??
         asDateOnly(this.testPeriodTo) ??
         this.tradesDateBound('to');
       return this.inclusiveCalendarDays(from, to);
     }
-    // Live: от первой сделки до сегодня
-    const from = this.tradesDateBound('from');
+    // Live: период по ВСЕМ сделкам из pnl-summary (список сделок панели урезан до 200),
+    // fallback — по загруженным сделкам. "To" — сегодня (как в подсказке), чтобы период
+    // не схлопывался до окна последних 200 сделок.
+    const from =
+      asDateOnly(this.summaryPeriodFrom) ??
+      this.tradesDateBound('from');
     if (!from) return null;
     const today = new Date();
     const to = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
