@@ -34,6 +34,7 @@ export interface TrainerExportData {
   defaultSecurityId: number | null;
   defaultIndicators: ExportIndicatorInstance[];
   defaults: { commissionPct: number; executionDelaySec: number; speedMs: number; signalTpPct?: number; signalSlPct?: number; signalTpAuto?: boolean; signalSlAuto?: boolean; depositFraction?: number };
+  buildInfo?: { version?: string; build?: number; built?: string; git?: string };
 }
 
 export function buildExportTfData(tfId: number, tf: string, sec: number, candles: PriceCandle[]): ExportTfData {
@@ -237,6 +238,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
     <div class="ml-menu" id="mlMenu">
       <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
       <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
+      <div class="ml-menu-note" id="menuBuildInfo" style="margin-top:6px;color:#475569"></div>
       <!-- Боевой режим: по умолчанию тренажёр. Кнопка "Бой" переключает на реальную торговлю T-Bank API прямо из HTML. -->
       <div class="ml-menu-row" style="margin-top:8px"><button class="ml-menu-btn" id="battleToggleBtn" onclick="toggleBattleModeUI()">Бой</button></div>
       <div class="ml-menu-section" id="battleSection" style="display:none">
@@ -435,7 +437,7 @@ function updateCandleTimeBadge(){
   const dd=String(d.getDate()).padStart(2,'0'), mo=String(d.getMonth()+1).padStart(2,'0');
   el.textContent=dd+'.'+mo+' '+hh+':'+mm;
   const st=candleTimeOfDayStyle(d.getHours()+d.getMinutes()/60+d.getSeconds()/3600);
-  if(bar){ bar.style.backgroundColor=st.bg; bar.style.color=st.color; bar.style.borderColor=st.border; }
+  if(bar){ bar.style.backgroundColor=st.bg; bar.style.color=st.color; bar.style.borderColor=st.border; bar.classList.toggle('time-at-left', !!state.reversed); }
 }
 function fmtHold(ms,bars){ const hasBars=Number.isFinite(bars)&&bars>=0; const hasMs=ms!=null&&Number.isFinite(ms)&&ms>=0; if(!hasBars && !hasMs) return '—'; let t=''; if(hasMs){ const s=Math.floor(ms/1000); if(s<60) t=s+' сек'; else { const m=Math.floor(s/60); if(m<60) t=m+' мин '+(s%60)+' сек'; else { const h=Math.floor(m/60); if(h<24) t=h+' ч '+(m%60)+' мин'; else { const d=Math.floor(h/24); t=d+' д '+(h%24)+' ч'; } } } }
   if(hasBars && t) return bars+' св. · '+t;
@@ -1368,6 +1370,21 @@ function render(){
   if(menuTrade){
     const lp=state.lastPnlMoney; const lpp=state.lastPnlPct;
     menuTrade.textContent = (lp==null && lpp==null) ? 'Финрез последней: —' : ('Финрез последней: ' + fmtMoney(lp) + (lpp==null?'':' ('+fmtPct(lpp)+')'));
+  }
+
+  const menuBuild=document.getElementById('menuBuildInfo');
+  if(menuBuild){
+    const bi = (DATA && DATA.buildInfo) ? DATA.buildInfo : {};
+    const ver = String(bi.version || '').trim();
+    const bld = (bi.build!=null && bi.build!=='') ? String(bi.build).trim() : '';
+    const built = String(bi.built || '').trim();
+    const git = String(bi.git || '').trim();
+    const parts = [];
+    if(ver) parts.push('v'+ver);
+    if(bld) parts.push('build '+bld);
+    if(built) parts.push(built);
+    if(git) parts.push('git '+git);
+    menuBuild.textContent = parts.length ? ('\u0421\u0431\u043e\u0440\u043a\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430: ' + parts.join(' \u00b7 ')) : '\u0421\u0431\u043e\u0440\u043a\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430: \u2014';
   }
   const cCount=document.getElementById('cCount'); if(cCount) cCount.textContent=state.visibleCount+'/'+c.length;
   updateCandleTimeBadge();

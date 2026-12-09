@@ -40,6 +40,7 @@ describe('trainer-export', () => {
         { uid: 'i1', type: 'SMA', period: 9, color: '#2563eb' },
       ],
       defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000, signalTpPct: 0.4, signalSlPct: 0.2, signalTpAuto: false, signalSlAuto: false, depositFraction: 0.1 },
+      buildInfo: { version: '1.0.999', build: 999, built: '2026-12-09 12:00:00', git: 'abc12345' },
       securities: [
         {
           id: 1, name: 'SEC1', exchangeName: 'MOEX',
@@ -70,6 +71,10 @@ describe('trainer-export', () => {
     expect(m).toBeTruthy();
     const embedded = JSON.parse(m![1]) as TrainerExportData;
     expect(embedded.securities.length).toBe(2);
+    expect(embedded.buildInfo?.version).toBe('1.0.999');
+    expect(embedded.buildInfo?.build).toBe(999);
+    expect(html).toContain('menuBuildInfo');
+    expect(html).toContain('build 999');
     for (const sec of embedded.securities) {
       for (const tf of sec.timeframes) {
         const tfData = sec.byTf[String(tf.id)];

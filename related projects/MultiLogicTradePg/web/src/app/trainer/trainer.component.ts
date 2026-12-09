@@ -39,6 +39,7 @@ import {
   renderBacktestReportHtml,
 } from '../logics/backtest-report';
 import { buildExportTfData, buildTrainerExportHtml, ExportIndicatorInstance, ExportSecurityData, TrainerExportData } from './trainer-export';
+import { assetUrl } from '../shared/asset-url';
 
 interface TrainerTrade {
   id: number;
@@ -3205,9 +3206,25 @@ export class TrainerComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.exportStatus = 'Сборка HTML...';
+      this.exportStatus = '?????? HTML...';
       this.cdr.markForCheck();
       await this.cancellableSleep(0);
+
+      let buildInfo: { version?: string; build?: number; built?: string; git?: string } | undefined;
+      try {
+        const resp = await this.guardExport(fetch(assetUrl('assets/version.json')));
+        if (resp && (resp as Response).ok) {
+          const vi: any = await (resp as Response).json();
+          buildInfo = {
+            version: vi?.version != null ? String(vi.version) : undefined,
+            build: vi?.build != null && !Number.isNaN(Number(vi.build)) ? Number(vi.build) : undefined,
+            built: vi?.built != null ? String(vi.built) : undefined,
+            git: vi?.git != null ? String(vi.git) : undefined,
+          };
+        }
+      } catch {
+        // version.json may be unavailable in dev; export still works without build stamp
+      }
 
       const defaultIndicators: ExportIndicatorInstance[] = [];
       const seenInd = new Set<string>();
@@ -3248,6 +3265,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
         defaultSecurityId: securities[0].id,
         defaultIndicators,
         defaults: { commissionPct: this.commissionPct, executionDelaySec: this.executionDelaySec, speedMs: this.speedMs, signalTpPct: this.signalTpPct, signalSlPct: this.signalSlPct, signalTpAuto: this.signalTpAuto, signalSlAuto: this.signalSlAuto, depositFraction: this.normalizedDepositFraction() },
+        buildInfo,
       };
 
       const html = buildTrainerExportHtml(data);
