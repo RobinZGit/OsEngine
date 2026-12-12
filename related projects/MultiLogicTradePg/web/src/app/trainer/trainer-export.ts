@@ -243,12 +243,13 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <div class="ml-menu-row" style="margin-top:8px"><button class="ml-menu-btn" id="battleToggleBtn" onclick="toggleBattleModeUI()">Бой</button></div>
       <div class="ml-menu-section" id="battleSection" style="display:none">
         <div class="ml-menu-title">Боевой режим (T-Bank)</div>
-        <div class="ml-menu-note" id="battleModeNote">Работает напрямую с T-Bank Invest API прямо из этого HTML (как в MultiLogicTrade). В обычном режиме ничего не меняется: сделки локальные (симуляция).</div>
+        <div class="ml-menu-note" id="battleModeNote">Работает напрямую с T-Bank Invest API из этого HTML (как в MultiLogicTrade). В обычном режиме ничего не меняется: сделки локальные (симуляция).</div>
         <div class="ml-menu-grid" style="margin-top:8px">
           <label class="ml-menu-field" style="grid-column:1/-1"><span>Токен T-Bank</span><input id="battleTokenInp" type="password" placeholder="Вставьте токен один раз" autocomplete="off" /></label>
           <label class="ml-menu-field" style="grid-column:1/-1"><span>Счёт</span><select id="battleAccountSel"><option value="">— сначала загрузите счета —</option></select></label>
         </div>
         <div class="ml-menu-row" style="margin-top:8px">
+          <button class="ml-menu-btn" onclick="battleOpenApiCheck()" title="Открыть T-Bank API в браузере для проверки доступа/сертификата">Проверить доступ</button>
           <button class="ml-menu-btn" onclick="loadBattleAccounts()">Загрузить счета</button>
           <button class="ml-menu-btn primary" id="battleEnterBtn" onclick="enterBattleMode()">Войти в бой</button>
         </div>
@@ -294,6 +295,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <input id="speedRange" type="range" min="0" max="0" value="0" oninput="onSpeedRange(+this.value)" />
     </div>
     <button class="ml-start-btn" id="startBtn" onclick="startPause()">Старт</button>
+    <span id="battleModeBadge" style="display:none;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:999px;background:#ea580c;color:#fff;font-weight:800;letter-spacing:.04em;">БОЕВОЙ РЕЖИМ</span>
     <div class="ml-timebar-info"><span id="simInfo">Сим.: 0м</span> · <span id="posInfoTop">Позиция: нет</span></div>
   </div>
   <div class="ind-wrap" id="indWrap">
@@ -313,8 +315,8 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
   <div class="ml-bottom">
     <div class="ml-side ml-side-sell" id="sellLev"></div>
     <div class="ml-main">
-      <button class="ml-big ml-big-sell" id="sellBtn" onclick="sell()"><span class="main" id="sellMain">ПРОДАТЬ</span><span class="sub" id="sellSub">1x · 10% депозита</span></button>
-      <button class="ml-big ml-big-buy" id="buyBtn" onclick="buy()"><span class="main" id="buyMain">КУПИТЬ</span><span class="sub" id="buySub">1x · 10% депозита</span></button>
+      <button class="ml-big ml-big-sell" id="sellBtn" onclick="sell()" title="Продать: базовый вход 10% депозита"><span class="main" id="sellMain">ПРОДАТЬ</span><span class="sub" id="sellSub">Базовый вход · 10% депозита</span></button>
+      <button class="ml-big ml-big-buy" id="buyBtn" onclick="buy()" title="Купить: базовый вход 10% депозита"><span class="main" id="buyMain">КУПИТЬ</span><span class="sub" id="buySub">Базовый вход · 10% депозита</span></button>
     </div>
     <div class="ml-side ml-side-buy" id="buyLev"></div>
     <div class="ml-close-all-wrap"><button class="ml-close-all" id="closeAllBtn" onclick="closeAllPositions()" title="Закрыть все позиции">✕ Закр. все</button></div>
@@ -396,13 +398,227 @@ function secData(){ return DATA.securities.find(s=>String(s.id)===String(state.s
 function secName(){ const s=secData(); return s ? (s.name||('Sec '+s.id)) : '—'; }
 function tfLabel(){ const t=tfData(); return t ? (t.tf||('TF '+t.id)) : '—'; }
 function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number.isFinite(f)||f<=0) return 0.1; return Math.min(1,f); }
-function leveragedFraction(lev){ return Math.min(1, normalizedDepositFraction() * Math.max(1,+lev||1)); }
-function leverageTitle(lev){ const pct=leveragedFraction(lev)*100; return lev+'x · '+(pct%1===0?pct.toFixed(0):pct.toFixed(1))+'% депозита'; }
-function canTradeNow(){ return state.started && !state.pending && curPrice()!=null && !state.finished; }
+// Big buy/sell button: 10% of deposit (base fraction). Leverage buttons: 1x=100%, 2x=200%, ...
+function baseOrderFraction(){ return normalizedDepositFraction(); }
+function leveragedFraction(lev){
+  const l = Math.max(1, +lev || 1);
+  // Special case: lev===0 means base 10% button.
+  if(lev === 0 || lev === 'base') return baseOrderFraction();
+  return l; // 1x => 100% deposit, 2x => 200%, etc.
+}
+function leverageTitle(lev){
+  if(lev === 0 || lev === 'base'){
+    const pct = baseOrderFraction()*100;
+    return 'Базовый вход · ' + (pct%1===0?pct.toFixed(0):pct.toFixed(1)) + '% депозита';
+  }
+  const l = Math.max(1, +lev || 1);
+  const pct = l * 100;
+  return l+'x · ' + pct.toFixed(0) + '% депозита';
+}
+function canTradeNow(){
+  if(state.pending || curPrice()==null) return false;
+  if(state.battleMode) return !state.battleBusy;
+  return state.started && !state.finished;
+}
 function tfData(){ const sec=secData(); return sec ? (sec.byTf[String(state.tfId)] || null) : null; }
 function candles(){ const t=tfData(); return t?t.candles:[]; }
 function curC(){ const c=candles(); return c[state.visibleCount-1]||null; }
 function curPrice(){ const c=curC(); return c?+c[4]:null; }
+function battleTfInterval(tfSec){
+  const s=Number(tfSec)||0;
+  if(s<=60) return 'CANDLE_INTERVAL_1_MIN';
+  if(s<=120) return 'CANDLE_INTERVAL_2_MIN';
+  if(s<=180) return 'CANDLE_INTERVAL_3_MIN';
+  if(s<=300) return 'CANDLE_INTERVAL_5_MIN';
+  if(s<=600) return 'CANDLE_INTERVAL_10_MIN';
+  if(s<=900) return 'CANDLE_INTERVAL_15_MIN';
+  if(s<=1800) return 'CANDLE_INTERVAL_30_MIN';
+  if(s<=3600) return 'CANDLE_INTERVAL_HOUR';
+  if(s<=7200) return 'CANDLE_INTERVAL_2_HOUR';
+  if(s<=14400) return 'CANDLE_INTERVAL_4_HOUR';
+  if(s<=86400) return 'CANDLE_INTERVAL_DAY';
+  if(s<=604800) return 'CANDLE_INTERVAL_WEEK';
+  return 'CANDLE_INTERVAL_MONTH';
+}
+function battleQToNum(q){
+  if(q==null) return NaN;
+  if(typeof q==='number') return q;
+  const units = Number(q.units||0);
+  const nano = Number(q.nano||0);
+  return units + nano/1e9;
+}
+function battleIso(ms){ return new Date(ms).toISOString(); }
+function battleMoneyValueRub(v){
+  if(v==null) return null;
+  if(typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const units = Number(v.units ?? v.units?.value ?? 0);
+  const nano = Number(v.nano ?? 0);
+  const n = (Number.isFinite(units)?units:0) + (Number.isFinite(nano)?nano:0)/1e9;
+  return Number.isFinite(n) ? n : null;
+}
+async function loadBattlePortfolioBalance(force){
+  const accId = state.battleAccountId || ((document.getElementById('battleAccountSel')||{}).value) || battleLoadAccount();
+  if(!accId) return null;
+  if(!force && Number.isFinite(Number(state.battlePortfolioBalance)) && Number(state.battlePortfolioBalance) > 0 && state._battlePortfolioBalanceAt && (Date.now() - state._battlePortfolioBalanceAt) < 60000){
+    return Number(state.battlePortfolioBalance);
+  }
+  try{
+    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.OperationsService/GetPortfolio', { accountId: accId, currency: 'RUB' });
+    const total = data?.totalAmountPortfolio || data?.total_amount_portfolio || data?.totalAmountCurrencies || data?.total_amount_currencies;
+    const v = battleMoneyValueRub(total);
+    if(Number.isFinite(v) && v > 0){
+      state.battlePortfolioBalance = v;
+      state._battlePortfolioBalanceAt = Date.now();
+      return v;
+    }
+  }catch(e){ console.warn('portfolio balance', e); }
+  try{
+    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.OperationsService/GetWithdrawLimits', { accountId: accId });
+    const money = Array.isArray(data?.money) ? data.money : (Array.isArray(data?.moneys) ? data.moneys : []);
+    const rub = money.find(m => String(m.currency||'').toUpperCase()==='RUB') || money[0];
+    const v = battleMoneyValueRub(rub);
+    if(Number.isFinite(v) && v > 0){
+      state.battlePortfolioBalance = v;
+      state._battlePortfolioBalanceAt = Date.now();
+      return v;
+    }
+  }catch(e){ console.warn('withdraw limits balance', e); }
+  return Number.isFinite(Number(state.battlePortfolioBalance)) ? Number(state.battlePortfolioBalance) : null;
+}
+function battleCandleToRow(c){
+  const dt = c.time ? new Date(c.time).toISOString().slice(0,19).replace('T',' ') : null;
+  const o=battleQToNum(c.open), h=battleQToNum(c.high), l=battleQToNum(c.low), cl=battleQToNum(c.close);
+  const v = Number(c.volume||0);
+  if(!dt || ![o,h,l,cl].every(Number.isFinite)) return null;
+  return [dt,o,h,l,cl,Number.isFinite(v)?v:0];
+}
+function battleSetCandles(rows, keepVisibleToEnd){
+  const t = tfData();
+  if(!t) return;
+  t.candles = rows;
+  const max = rows.length;
+  if(keepVisibleToEnd || state.visibleCount > max || state.visibleCount === 0){
+    state.visibleCount = max;
+  } else {
+    state.visibleCount = Math.min(state.visibleCount, max);
+  }
+  state.playIndex = state.visibleCount;
+}
+function battleCandleChunkMs(interval){
+  if(interval === 'CANDLE_INTERVAL_DAY' || interval === 'CANDLE_INTERVAL_WEEK' || interval === 'CANDLE_INTERVAL_MONTH') return 365*24*3600*1000;
+  if(interval === 'CANDLE_INTERVAL_HOUR' || interval === 'CANDLE_INTERVAL_2_HOUR' || interval === 'CANDLE_INTERVAL_4_HOUR') return 7*24*3600*1000;
+  return 24*3600*1000; // minute candles: T-Bank limits request period to 1 day
+}
+async function fetchBattleCandlesRange(instrumentId, interval, fromMs, toMs){
+  const out=[];
+  const chunkMs = battleCandleChunkMs(interval);
+  let cursor = fromMs;
+  const end = Math.max(fromMs, toMs);
+  let guard = 0;
+  while(cursor < end && guard < 60){
+    guard++;
+    const chunkEnd = Math.min(end, cursor + chunkMs);
+    const body = { instrumentId, interval, from: battleIso(cursor), to: battleIso(chunkEnd) };
+    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.MarketDataService/GetCandles', body);
+    const raw = Array.isArray(data && data.candles) ? data.candles : [];
+    out.push(...raw);
+    cursor = chunkEnd;
+  }
+  return out;
+}
+
+async function loadBattleCandles(showStatus){
+  if(!state.battleMode) return;
+  const sec = secData(); const t = tfData();
+  if(!sec || !t){ throw new Error('Не выбрана бумага/таймфрейм.'); }
+  const instrumentId = await resolveBattleInstrumentId();
+  const tfSec = Number(t.sec || t.tfSec || 300);
+  const bars = 220;
+  const now = Date.now();
+  const fromMs = now - (tfSec * Math.max(bars, 400) * 1000);
+  const interval = battleTfInterval(tfSec);
+  if(showStatus) battleSetStatus('Загружаю свечи из T-Bank...', false);
+
+  let raw = [];
+  try {
+    raw = await fetchBattleCandlesRange(instrumentId, interval, fromMs, now + 60*1000);
+  } catch(e) {
+    const figi = state._battleInstrumentFigi;
+    if(figi && figi !== instrumentId){
+      raw = await fetchBattleCandlesRange(figi, interval, fromMs, now + 60*1000);
+    } else {
+      throw e;
+    }
+  }
+
+  // Fallback: some instruments/accounts return candles by FIGI more reliably.
+  if(!raw.length){
+    const figi = state._battleInstrumentFigi;
+    if(figi && figi !== instrumentId){
+      try {
+        raw = await fetchBattleCandlesRange(figi, interval, fromMs, now + 60*1000);
+      } catch(_) { /* keep empty */ }
+    }
+  }
+  // Fallback for illiquid periods: request a wider window (chunked).
+  if(!raw.length){
+    const lookbackSec = Math.max(tfSec * 1500, 14 * 24 * 3600);
+    const fromWide = now - lookbackSec * 1000;
+    try {
+      raw = await fetchBattleCandlesRange(instrumentId, interval, fromWide, now + 60*1000);
+    } catch(_) { raw = []; }
+    if(!raw.length){
+      const figi = state._battleInstrumentFigi;
+      if(figi && figi !== instrumentId){
+        try { raw = await fetchBattleCandlesRange(figi, interval, fromWide, now + 60*1000); } catch(_) { /* keep empty */ }
+      }
+    }
+  }
+  // Last fallback: try daily candles for illiquid instruments so battle can still open.
+  let usedInterval = interval;
+  let usedTfSec = tfSec;
+  if(!raw.length && tfSec < 86400){
+    const fromDay = now - 365 * 24 * 3600 * 1000;
+    try {
+      raw = await fetchBattleCandlesRange(instrumentId, 'CANDLE_INTERVAL_DAY', fromDay, now + 60*1000);
+      if(raw.length){ usedInterval = 'CANDLE_INTERVAL_DAY'; usedTfSec = 86400; }
+    } catch(_) {}
+    if(!raw.length){
+      const figi = state._battleInstrumentFigi;
+      if(figi && figi !== instrumentId){
+        try {
+          raw = await fetchBattleCandlesRange(figi, 'CANDLE_INTERVAL_DAY', fromDay, now + 60*1000);
+          if(raw.length){ usedInterval = 'CANDLE_INTERVAL_DAY'; usedTfSec = 86400; }
+        } catch(_) {}
+      }
+    }
+  }
+  const rows = raw.map(battleCandleToRow).filter(Boolean).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+  const dedup = [];
+  let lastDt = null;
+  for(const r of rows){ if(r[0]===lastDt){ dedup[dedup.length-1]=r; } else { dedup.push(r); lastDt=r[0]; } }
+  if(!dedup.length){
+    const ticker = state._battleInstrumentTicker || (sec.name || '');
+    const idInfo = instrumentId ? (' uid=' + instrumentId) : '';
+    const figiInfo = state._battleInstrumentFigi ? (' figi=' + state._battleInstrumentFigi) : '';
+    throw new Error('T-Bank не вернул свечи по инструменту ' + ticker + idInfo + figiInfo + ' (interval=' + interval + ', tf=' + tfSec + 's). Проверьте, что это тот тикер в T-Bank, и попробуйте другой таймфрейм (например 1h/1d).');
+  }
+  battleSetCandles(dedup, true);
+  state.started = true;
+  state.playing = false;
+  state.finished = false;
+  state.playbackStartDt = dedup[0] ? dedup[0][0] : null;
+  render();
+  const fallbackNote = (usedInterval !== interval) ? ' ВНИМАНИЕ: для выбранного ТФ свечей нет, загружены дневные свечи.' : '';
+  if(showStatus) battleSetStatus('БОЕВОЙ РЕЖИМ. Загружено свечей ' + dedup.length + ' из T-Bank. Торговля активна (Старт не нужен).' + fallbackNote, false);
+  return dedup.length;
+}
+function stopBattlePoll(){ if(state._battlePoll){ clearInterval(state._battlePoll); state._battlePoll=null; } }
+function startBattlePoll(){
+  stopBattlePoll();
+  if(!state.battleMode) return;
+  state._battlePoll = setInterval(()=>{ if(state.battleMode && !state.battleBusy) loadBattleCandles(false).catch(e=>console.warn('battle candle poll', e)); }, 30000);
+}
 function curDt(){ const c=curC(); return c?c[0]:null; }
 function fmtMoney(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2); }
 function fmtPct(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2)+'%'; }
@@ -632,15 +848,48 @@ function toggleMenu(force){
 const BATTLE_TOKEN_KEY = 'mlt_export_tbank_token_v1';
 const BATTLE_ACCOUNT_KEY = 'mlt_export_tbank_account_v1';
 const BATTLE_API_BASES = [
+  // As in working MultiLogicTrade: direct browser fetch to T-Bank Invest REST (API allows browser CORS).
+  'https://invest-public-api.tinkoff.ru/rest/',
   'https://invest-public-api.tbank.ru/rest/',
-  'https://invest-public-api.t-invest.ru/rest/',
-  'https://invest-public-api.tinkoff.ru/rest/'
+  'https://invest-public-api.t-invest.ru/rest/'
 ];
 
-function battleSetStatus(msg, isErr){ const el = document.getElementById('battleStatus');
-  if(!el) return;
-  el.textContent = msg || '';
-  el.style.color = isErr ? '#b91c1c' : '#475569';
+function battleSetStatus(msg, isErr, asHtml){ const el = document.getElementById('battleStatus');
+  if(el){
+    if(asHtml) el.innerHTML = msg || '';
+    else el.textContent = msg || '';
+    el.style.color = isErr ? '#b91c1c' : '#475569';
+  }
+  // Ошибки показываем сразу (открываем меню/секцию боя). Обычные статусы не открываем меню,
+  // иначе оно будет выскакивать после каждой покупки.
+  if(msg && isErr){
+    state._battleSectionOpen = true;
+    state.menuOpen = true;
+    const sec = document.getElementById('battleSection');
+    const menu = document.getElementById('mlMenu');
+    if(menu) menu.classList.add('open');
+    if(sec) sec.style.display = 'block';
+  }
+  try { console.log('[BATTLE]', isErr ? 'ERR' : 'OK', msg); } catch(_) {}
+}
+
+function battleOpenApiCheck(){
+  const urls = (typeof BATTLE_API_BASES !== 'undefined' ? BATTLE_API_BASES : [
+    'https://invest-public-api.tbank.ru/rest/',
+    'https://invest-public-api.tinkoff.ru/rest/'
+  ]).map(u => { const base = String(u); return (base.endsWith('/') ? base.slice(0, -1) : base) + '/tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts'; });
+  let opened = false;
+  for(const u of urls){
+    try {
+      const w = window.open(u, '_blank', 'noopener');
+      if(w){ opened = true; break; }
+    } catch(_e) {}
+  }
+  const links = urls.map(u => '<a href="' + u.replace(/"/g,'&quot;') + '" target="_blank" rel="noopener">' + u.replace(/</g,'&lt;') + '</a>').join('<br>');
+  const manual = opened
+    ? 'Открыта страница проверки T-Bank API. Если браузер пишет «Подключение не защищено» — нажмите «Дополнительно» → «Перейти на сайт (небезопасно)», затем вернитесь в экспорт и нажмите «Загрузить счета».'
+    : 'Браузер заблокировал открытие окна. Откройте ссылку вручную, примите предупреждение сертификата/доступа, затем вернитесь и нажмите «Загрузить счета»:<br>' + links;
+  battleSetStatus(manual, false, true);
 }
 
 function battleEncodeToken(token){
@@ -666,40 +915,58 @@ async function tbankRequest(methodPath, body){
   const token = (state.battleToken || battleLoadToken() || '').trim();
   if(!token) throw new Error('Нет токена T-Bank. Введите токен в меню.');
   let lastErr = null;
+  const hostErrors = [];
   for(const base of BATTLE_API_BASES){
     try{
       const r = await fetch(base + methodPath, {
         method:'POST',
-        headers:{ 'content-type':'application/json', 'Authorization':'Bearer ' + token },
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + token },
         body: JSON.stringify(body||{})
       });
       const txt = await r.text();
       let data = null;
       try { data = txt ? JSON.parse(txt) : null; } catch(_) { data = { raw: txt }; }
       if(!r.ok){
-        const msg = (data && (data.message || data.description || data.code)) || ('HTTP ' + r.status);
+        const msg = (data && (data.message || data.description || data.code || data.raw)) || ('HTTP ' + r.status);
         throw new Error(msg);
       }
       return data;
     }catch(e){
       lastErr = e;
+      const host = String(base).split('//').slice(1).join('//').split('/')[0] || String(base);
+      const emsg = (e && e.message) ? e.message : String(e);
+      hostErrors.push(host + ': ' + emsg);
+      // Auth/validation error: do not switch host, show immediately.
+      if(!(e instanceof TypeError)) throw e;
     }
   }
-  throw (lastErr || new Error('Не удалось выполнить запрос к T-Bank API.'));
+  const detail = hostErrors.length ? (' [' + hostErrors.join(' | ') + ']') : '';
+  const baseMsg = (lastErr && lastErr.message) ? lastErr.message : 'Не удалось выполнить запрос к T-Bank API.';
+  const hint = (lastErr instanceof TypeError)
+    ? ' Браузер не смог подключиться к T-Bank API (часто это TLS/сертификат, VPN/антивирус или блокировка домена). Нажмите «Проверить доступ», откройте страницу API и примите предупреждение сертификата в этом же браузере, затем повторите. Токен при этом может быть верным.'
+    : '';
+  const err = new Error(baseMsg + detail + hint);
+  err.name = (lastErr && lastErr.name) ? lastErr.name : 'TBankNetworkError';
+  throw err;
 }
 
 function battleSyncUI(){
   const btn = document.getElementById('battleToggleBtn');
-  if(btn) btn.textContent = state.battleMode ? 'Режим тренажёра' : 'Бой';
+  if(btn) btn.textContent = state.battleMode ? 'Выключить бой' : 'Бой';
   const enterBtn = document.getElementById('battleEnterBtn');
   if(enterBtn) enterBtn.textContent = state.battleMode ? 'Выйти из боя' : 'Войти в бой';
   const sec = document.getElementById('battleSection');
   if(sec) sec.style.display = (state._battleSectionOpen ? 'block' : 'none');
+  const layout = document.querySelector('.ml-layout');
+  if(layout) layout.style.borderTop = state.battleMode ? '4px solid #f97316' : '';
+  const subTitle = document.getElementById('subTitle');
+  if(subTitle && state.battleMode) subTitle.textContent = (state.security?.name || '') + ' · БОЙ (T-Bank) · сделки реальные';
+  else if(subTitle && !state.battleMode){ const secD=secData(); if(secD) subTitle.textContent = secD.name + ' · ' + (secD.exchangeName||'') + ' · экспорт ' + DATA.exportedAt.slice(0,19).replace('T',' '); }
 }
 
 function toggleBattleModeUI(){
   if(state.battleMode){
-    enterBattleMode(); // выполняем вход/выход из боя
+    exitBattleMode();
     return;
   }
   state._battleSectionOpen = !state._battleSectionOpen;
@@ -710,45 +977,15 @@ function toggleBattleModeUI(){
     const sel = document.getElementById('battleAccountSel');
     const savedAcc = battleLoadAccount();
     if(sel && savedAcc && !sel.value) sel.value = savedAcc;
-    battleSetStatus('Введите токен (один раз) и загрузите счета.', false);
+    battleSetStatus('Введите токен (один раз) и нажмите «Загрузить счета».', false);
   }
   battleSyncUI();
-}
-
-async function loadBattleAccounts(){
-  try{
-    const inp = document.getElementById('battleTokenInp');
-    const token = (inp && inp.value ? inp.value : '').trim() || battleLoadToken();
-    if(!token){ battleSetStatus('Введите токен T-Bank.', true); return; }
-    state.battleToken = token;
-    battleSetStatus('Загружаю счета...', false);
-    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts', {});
-    const accounts = Array.isArray(data && data.accounts) ? data.accounts : [];
-    state.battleAccounts = accounts.map(a => ({ id: a.id || a.accountId || '', name: a.name || a.id || 'Счёт', status: a.status || '' }));
-    const sel = document.getElementById('battleAccountSel');
-    if(sel){
-      sel.innerHTML = '<option value="">— выберите счёт —</option>' + state.battleAccounts.map(a =>
-        '<option value="'+String(a.id).replace(/"/g,'&quot;')+'">'+String(a.name||a.id)+'</option>'
-      ).join('');
-      const saved = battleLoadAccount();
-      if(saved && state.battleAccounts.some(a=>String(a.id)===String(saved))) sel.value = saved;
-    }
-    if(!state.battleAccounts.length){ battleSetStatus('Счета не найдены. Проверьте токен.', true); return; }
-    battleSaveToken(token);
-    battleSetStatus('Счета загружены. Токен сохранён локально. Можно входить в бой.', false);
-  }catch(e){
-    console.error('battle load accounts error', e);
-    battleSetStatus('Ошибка T-Bank: ' + (e && e.message ? e.message : e) + ' Проверьте токен и доступ к T-Bank API из браузера (CORS/сеть).', true);
-  }
 }
 
 async function enterBattleMode(){
   try{
     if(state.battleMode){
-      state.battleMode = false;
-      battleSetStatus('Боевой режим выключен. Возврат в режим тренажёра.', false);
-      battleSyncUI();
-      render();
+      exitBattleMode();
       return;
     }
     const inp = document.getElementById('battleTokenInp');
@@ -765,15 +1002,183 @@ async function enterBattleMode(){
     }
     battleSaveToken(token);
     battleSaveAccount(accId);
+    await loadBattlePortfolioBalance(true).catch(()=>null);
     state.battleInstrumentId = null;
+    // Save trainer state so we can restore it on exit.
+    state._trainerSnapshot = {
+      candles: JSON.parse(JSON.stringify((tfData() && tfData().candles) || [])),
+      visibleCount: state.visibleCount,
+      playIndex: state.playIndex,
+      started: state.started,
+      playing: state.playing,
+      finished: state.finished,
+      position: state.position,
+      entryPrice: state.entryPrice,
+      entryIndex: state.entryIndex,
+      qty: state.qty,
+      entryExec: state.entryExec,
+      stopPrice: state.stopPrice,
+      takePrice: state.takePrice,
+      equity: state.equity,
+      realizedPnl: state.realizedPnl,
+      trades: JSON.parse(JSON.stringify(state.trades||[])),
+      markToMarket: state.markToMarket,
+      playbackStartDt: state.playbackStartDt,
+      playbackStartMs: state.playbackStartMs,
+      secId: state.secId,
+      tfId: state.tfId
+    };
+    // Clear trainer trading session before real battle.
+    stopTimer();
+    state.playing=false; state.started=false; state.finished=false;
+    state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
+    state.stopPrice=null; state.takePrice=null; state.pending=null;
+    state.trades=[]; state.realizedPnl=0; state.markToMarket=0;
     state.battleMode = true;
-    battleSetStatus('Боевой режим включён. Сделки будут отправляться на счёт T-Bank.', false);
-    battleSyncUI();
+    state._battleSectionOpen = true;
+    battleSetStatus('Боевой режим включён. Загружаю реальные свечи T-Bank...', false);    battleSyncUI();
+    await loadBattleCandles(true);
+    startBattlePoll();
     render();
   }catch(e){
     console.error('enter battle error', e);
-    battleSetStatus('Не удалось войти в боевой режим: ' + (e && e.message ? e.message : e), true);
+    state.battleMode = false;
+    stopBattlePoll();
+    // Restore trainer snapshot on failed battle entry.
+    const snap = state._trainerSnapshot;
+    if(snap && (snap.secId === state.secId) && (snap.tfId === state.tfId)){
+      const t = tfData();
+      if(t && Array.isArray(snap.candles) && snap.candles.length) t.candles = snap.candles;
+      state.visibleCount = snap.visibleCount;
+      state.playIndex = snap.playIndex;
+      state.started = snap.started;
+      state.playing = snap.playing;
+      state.finished = snap.finished;
+      state.position = snap.position;
+      state.entryPrice = snap.entryPrice;
+      state.entryIndex = snap.entryIndex;
+      state.qty = snap.qty;
+      state.entryExec = snap.entryExec;
+      state.stopPrice = snap.stopPrice;
+      state.takePrice = snap.takePrice;
+      state.equity = snap.equity;
+      state.realizedPnl = snap.realizedPnl;
+      state.trades = snap.trades || [];
+      state.markToMarket = snap.markToMarket;
+      state.playbackStartDt = snap.playbackStartDt;
+      state.playbackStartMs = snap.playbackStartMs;
+    }
+    state._trainerSnapshot = null;
+    battleSyncUI();
+    render();
+    const emsg = (e && e.message) ? e.message : String(e);
+    const isFetch = (e && e.name === 'TypeError') || /failed to fetch/i.test(emsg);
+    const hint = isFetch
+      ? ' Браузер не смог подключиться к T-Bank API. Нажмите «Проверить доступ», откройте страницу API и примите предупреждение сертификата/доступа в этом же браузере (или проверьте VPN/антивирус/блокировку invest-public-api.*). Токен может быть верным.'
+      : '';
+    battleSetStatus('Не удалось войти в боевой режим: ' + emsg + hint, true);
   }
+}
+
+function exitBattleMode(){
+  state.battleMode = false;
+  stopBattlePoll();
+  // Restore trainer snapshot if available.
+  const snap = state._trainerSnapshot;
+  if(snap && (snap.secId === state.secId) && (snap.tfId === state.tfId)){
+    const t = tfData();
+    if(t && Array.isArray(snap.candles) && snap.candles.length) t.candles = snap.candles;
+    state.visibleCount = snap.visibleCount;
+    state.playIndex = snap.playIndex;
+    state.started = snap.started;
+    state.playing = snap.playing;
+    state.finished = snap.finished;
+    state.position = snap.position;
+    state.entryPrice = snap.entryPrice;
+    state.entryIndex = snap.entryIndex;
+    state.qty = snap.qty;
+    state.entryExec = snap.entryExec;
+    state.stopPrice = snap.stopPrice;
+    state.takePrice = snap.takePrice;
+    state.equity = snap.equity;
+    state.realizedPnl = snap.realizedPnl;
+    state.trades = snap.trades || [];
+    state.markToMarket = snap.markToMarket;
+    state.playbackStartDt = snap.playbackStartDt;
+    state.playbackStartMs = snap.playbackStartMs;
+  }
+  state._trainerSnapshot = null;
+  battleSetStatus('Боевой режим выключен. Возврат в режим тренажёра.', false);
+  battleSyncUI();
+  render();
+}
+
+async function loadBattleAccounts(){
+  try{
+    const inp = document.getElementById('battleTokenInp');
+    const token = (inp && inp.value ? inp.value : '').trim() || battleLoadToken();
+    if(!token){ battleSetStatus('Введите токен T-Bank.', true); return; }
+    state.battleToken = token;
+    battleSetStatus('Загружаю счета...', false);
+    const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts', {});
+    const accounts = Array.isArray(data && data.accounts) ? data.accounts : [];
+    state.battleAccounts = accounts.map(a => ({ id: a.id || a.accountId || '', name: a.name || a.id || 'Счёт', status: a.status || '' }));
+    const sel = document.getElementById('battleAccountSel');
+    if(sel){
+      sel.innerHTML = '<option value="">— выберите счёт —</option>' + state.battleAccounts.map(a =>
+        '<option value="'+String(a.id).replace(/"/g,'&quot;')+'">'+esc(a.name||a.id)+' ('+esc(a.id)+')</option>'
+      ).join('');
+      const saved = battleLoadAccount();
+      if(saved && state.battleAccounts.some(a=>String(a.id)===String(saved))) sel.value = saved;
+    }
+    if(!state.battleAccounts.length){ battleSetStatus('Счета не найдены. Проверьте токен и права доступа.', true); return; }
+    battleSaveToken(token);
+    battleSetStatus('Счета загружены. Можно войти в бой.', false);
+  }catch(e){
+    console.error('battle load accounts error', e);
+    const emsg = (e && e.message) ? e.message : String(e);
+    const isFetch = (e && e.name === 'TypeError') || /failed to fetch/i.test(emsg);
+    const hint = isFetch
+      ? ' Браузер не смог подключиться к T-Bank API. Нажмите «Проверить доступ», откройте страницу API и примите предупреждение сертификата/доступа в этом же браузере (или проверьте VPN/антивирус/блокировку invest-public-api.*). Токен при этом может быть верным.'
+      : ' Проверьте токен/права и выбранный счёт.';
+    battleSetStatus('Ошибка T-Bank: ' + emsg + hint, true);
+  }
+}
+
+function battleInstField(inst, ...keys){
+  if(!inst) return undefined;
+  for(const k of keys){ if(inst[k] !== undefined && inst[k] !== null) return inst[k]; }
+  return undefined;
+}
+function battleInstApiOk(inst){
+  const v = battleInstField(inst, 'apiTradeAvailableFlag', 'api_trade_available_flag');
+  return v === undefined ? null : !!v;
+}
+function battleScoreInstrument(inst, queryU){
+  let score = 0;
+  const ticker = String(inst.ticker||'').toUpperCase();
+  const cc = String(battleInstField(inst,'classCode','class_code')||'').toUpperCase();
+  const kind = String(battleInstField(inst,'instrumentType','instrument_type','instrumentKind','instrument_kind')||'').toUpperCase();
+  const apiOk = battleInstApiOk(inst);
+  if(apiOk === true) score += 200;
+  if(apiOk === false) score -= 120;
+  if(ticker === queryU) score += 120;
+  else if(queryU && ticker.startsWith(queryU)) score += 40;
+  if(cc === 'TQBR') score += 80;
+  else if(cc === 'TQTF' || cc === 'TQIF' || cc === 'SPBMX') score += 20;
+  if(kind.includes('SHARE')) score += 30;
+  if(inst.uid) score += 5;
+  return score;
+}
+function battleInstrumentLabel(inst){
+  const src = inst || {};
+  const t = src._battleInstrumentTicker || state._battleInstrumentTicker || src.ticker || '';
+  const uid = src._battleInstrumentIdUsed || state._battleInstrumentIdUsed || state.battleInstrumentId || src.uid || '';
+  const figi = src._battleInstrumentFigi || state._battleInstrumentFigi || src.figi || '';
+  const cc = src._battleInstrumentClassCode || state._battleInstrumentClassCode || battleInstField(src,'classCode','class_code') || '';
+  const api = (typeof src._battleInstrumentApiOk !== 'undefined') ? src._battleInstrumentApiOk : state._battleInstrumentApiOk;
+  const apiStr = api === true ? 'api=да' : (api === false ? 'api=НЕТ' : 'api=?');
+  return [t, cc ? ('class='+cc) : '', figi ? ('figi='+figi) : '', uid ? ('uid='+uid) : '', apiStr].filter(Boolean).join(' ');
 }
 
 async function resolveBattleInstrumentId(){
@@ -782,31 +1187,69 @@ async function resolveBattleInstrumentId(){
   const query = String(sec.name || sec.code || sec.ticker || '').trim();
   if(!query) throw new Error('У бумаги нет тикера/имени для поиска в T-Bank.');
   const cacheKey = query.toUpperCase();
-  if(state.battleInstrumentId && state._battleInstrumentQuery === cacheKey) return state.battleInstrumentId;
+  if(state.battleInstrumentId && state._battleInstrumentQuery === cacheKey && Array.isArray(state._battleInstrumentCandidates) && state._battleInstrumentCandidates.length) return state.battleInstrumentId;
   const data = await tbankRequest('tinkoff.public.invest.api.contract.v1.InstrumentsService/FindInstrument', { query: query });
   const instruments = Array.isArray(data && data.instruments) ? data.instruments : [];
-  const exact = instruments.find(x => String(x.ticker||'').toUpperCase() === cacheKey) || instruments[0];
+  const queryU = cacheKey;
+  const exactTicker = instruments.filter(x => String(x.ticker||'').toUpperCase() === queryU);
+  const pool = (exactTicker.length ? exactTicker : instruments).slice().sort((a,b)=>battleScoreInstrument(b,queryU)-battleScoreInstrument(a,queryU));
+  const exact = pool[0] || null;
   if(!exact || !(exact.uid || exact.figi)){
-    throw new Error('Инструмент не найден в T-Bank по тикеру: ' + query);
+    throw new Error('Инструмент не найден в T-Bank по запросу: ' + query);
   }
-  state.battleInstrumentId = exact.uid || exact.figi;
+
+  // Build candidate list (prefer api-ok/share/TQBR), keep unique ids.
+  const enriched = [];
+  const seen = new Set();
+  for(const cand of pool.slice(0, 8)){
+    const key = String(cand.uid || cand.figi || '');
+    if(!key || seen.has(key)) continue;
+    seen.add(key);
+    let full = cand;
+    try {
+      const by = await tbankRequest('tinkoff.public.invest.api.contract.v1.InstrumentsService/GetInstrumentBy', {
+        idType: cand.uid ? 'INSTRUMENT_ID_TYPE_UID' : 'INSTRUMENT_ID_TYPE_FIGI',
+        id: cand.uid || cand.figi,
+        classCode: battleInstField(cand,'classCode','class_code') || ''
+      });
+      if(by && by.instrument) full = { ...cand, ...by.instrument };
+    } catch(_) { /* use FindInstrument result */ }
+    enriched.push(full);
+  }
+  if(!enriched.length) enriched.push(exact);
+  enriched.sort((a,b)=>battleScoreInstrument(b,queryU)-battleScoreInstrument(a,queryU));
+
+  const pick = enriched[0];
+  state.battleInstrumentCandidates = enriched;
+  state._battleInstrumentCandidates = enriched;
+  state.battleInstrumentId = pick.uid || pick.figi;
+  state._battleInstrumentIdUsed = state.battleInstrumentId;
+  state._battleInstrumentFigi = pick.figi || null;
   state._battleInstrumentQuery = cacheKey;
-  state._battleInstrumentLot = Math.max(1, Number(exact.lot) || 1);
+  state._battleInstrumentLot = Math.max(1, Number(battleInstField(pick,'lot') || pick.lot) || 1);
+  state._battleInstrumentTicker = pick.ticker || query;
+  state._battleInstrumentClassCode = String(battleInstField(pick,'classCode','class_code') || '');
+  state._battleInstrumentApiOk = battleInstApiOk(pick);
   return state.battleInstrumentId;
 }
 
 async function placeBattleOrder(side, leverage){
   // buy  -> ORDER_DIRECTION_BUY
   // sell -> ORDER_DIRECTION_SELL
-  if(state.battleBusy) return;
+  if(state.battleBusy) { battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
   const p = curPrice();
-  if(p==null){ battleSetStatus('Нет текущей цены для сделки.', true); return; }
-  const accId = state.battleAccountId || battleLoadAccount();
-  if(!accId){ battleSetStatus('Не выбран счёт T-Bank.', true); return; }
+  if(p==null){ battleSetStatus('Нет текущей цены для сделки. Дождитесь загрузки свечей.', true); return; }
+  const accId = state.battleAccountId || ((document.getElementById('battleAccountSel')||{}).value) || battleLoadAccount();
+  if(!accId){ battleSetStatus('Не выбран счёт T-Bank. Откройте Меню -> Бой, загрузите счета и выберите счёт.', true); return; }
+  state.battleAccountId = accId;
   state.battleBusy = true;
   battleSetStatus('Отправляю заявку в T-Bank...', false);
   try{
-    const instrumentId = await resolveBattleInstrumentId();
+    await resolveBattleInstrumentId();
+    const candidates = (Array.isArray(state._battleInstrumentCandidates) && state._battleInstrumentCandidates.length)
+      ? state._battleInstrumentCandidates
+      : [{ uid: state.battleInstrumentId, figi: state._battleInstrumentFigi, ticker: state._battleInstrumentTicker, classCode: state._battleInstrumentClassCode, apiTradeAvailableFlag: state._battleInstrumentApiOk }];
+
     const isClose = (state.position === 'long' || state.position === 'short');
     let direction;
     let action;
@@ -817,43 +1260,106 @@ async function placeBattleOrder(side, leverage){
       direction = (side === 'long') ? 'ORDER_DIRECTION_BUY' : 'ORDER_DIRECTION_SELL';
       action = 'open';
     }
-    const lot = Math.max(1, Number(state._battleInstrumentLot) || 1);
-    let qtyLots;
-    if(action === 'close'){
-      qtyLots = Math.max(1, Math.round((Number(state.qty) || 0) / lot) || 1);
-    } else {
-      const frac = leveragedFraction(leverage || 1);
-      const qtyUnits = Math.max(1, Math.floor((state.nominalDeposit * frac) / p));
-      qtyLots = Math.max(1, Math.floor(qtyUnits / lot));
+
+    let battleBalance = null;
+    if(action !== 'close'){
+      battleBalance = await loadBattlePortfolioBalance(false);
+      if(!(Number.isFinite(battleBalance) && battleBalance > 0)){
+        throw new Error('Не удалось получить баланс счёта T-Bank. Нажмите «Загрузить счета»/войдите в бой заново и проверьте доступ токена к портфелю.');
+      }
     }
 
-    const body = {
-      accountId: accId,
-      instrumentId: instrumentId,
-      quantity: String(qtyLots),
-      direction: direction,
-      orderType: 'ORDER_TYPE_MARKET',
-      orderId: String(Date.now()) + '-' + Math.random().toString(16).slice(2)
-    };
-    const res = await tbankRequest('tinkoff.public.invest.api.contract.v1.OrdersService/PostOrder', body);
+    let lastErr = null;
+    let res = null;
+    let used = null;
+    for(const cand of candidates){
+      const apiOk = battleInstApiOk(cand);
+      if(apiOk === false) continue;
+      const instrumentId = cand.uid || cand.figi;
+      if(!instrumentId) continue;
+      const lot = Math.max(1, Number(battleInstField(cand,'lot') || state._battleInstrumentLot) || 1);
+      let qtyLots;
+      if(action === 'close'){
+        qtyLots = Math.max(1, Math.round((Number(state.qty) || 0) / lot) || 1);
+      } else {
+        const frac = leveragedFraction(leverage);
+        const qtyUnits = Math.floor((Number(battleBalance) * frac) / p);
+        qtyLots = Math.floor(qtyUnits / lot);
+        if(!(qtyLots > 0)){
+          const need = (p * lot).toFixed(2);
+          const levLabel = (leverage === 0 || leverage === 'base') ? 'база 10%' : ((Math.max(1,+leverage||1)) + 'x');
+          throw new Error('Недостаточно средств для минимального лота. Баланс: ' + Number(battleBalance).toFixed(2) + ' ₽, цена: ' + p + ', лот: ' + lot + ', нужно минимум ~' + need + ' ₽ на 1 лот (выбрано ' + levLabel + ', доля ' + Math.round(frac*100) + '%).');
+        }
+      }
+      const body = {
+        accountId: accId,
+        instrumentId: instrumentId,
+        quantity: String(qtyLots),
+        direction: direction,
+        orderType: 'ORDER_TYPE_MARKET',
+        orderId: String(Date.now()) + '-' + Math.random().toString(16).slice(2)
+      };
+      try {
+        res = await tbankRequest('tinkoff.public.invest.api.contract.v1.OrdersService/PostOrder', body);
+        used = { ...cand, _usedLot: lot, _usedQtyLots: qtyLots, _usedInstrumentId: instrumentId };
+        break;
+      } catch(e) {
+        lastErr = e;
+        const msg = String((e && e.message) || e || '');
+        // If uid was forbidden, try same candidate figi once.
+        if(cand.figi && instrumentId !== cand.figi && /forbidden|instrument/i.test(msg)){
+          try {
+            res = await tbankRequest('tinkoff.public.invest.api.contract.v1.OrdersService/PostOrder', { ...body, instrumentId: cand.figi });
+            used = { ...cand, _usedLot: lot, _usedQtyLots: qtyLots, _usedInstrumentId: cand.figi };
+            break;
+          } catch(e2){ lastErr = e2; }
+        }
+        // Try next candidate.
+      }
+    }
+
+    if(!res){
+      if(lastErr) throw lastErr;
+      throw new Error('Не найден доступный для API инструмент. ' + battleInstrumentLabel());
+    }
+
+    // Remember actually used instrument.
+    if(used){
+      state.battleInstrumentId = used._usedInstrumentId || state.battleInstrumentId;
+      state._battleInstrumentIdUsed = state.battleInstrumentId;
+      state._battleInstrumentFigi = used.figi || state._battleInstrumentFigi;
+      state._battleInstrumentTicker = used.ticker || state._battleInstrumentTicker;
+      state._battleInstrumentClassCode = String(battleInstField(used,'classCode','class_code') || state._battleInstrumentClassCode || '');
+      state._battleInstrumentApiOk = battleInstApiOk(used);
+      state._battleInstrumentLot = Math.max(1, Number(battleInstField(used,'lot') || used._usedLot || 1));
+    }
+
     const dt = curDt() || new Date().toISOString();
+    const usedLot = Math.max(1, Number(used && used._usedLot) || state._battleInstrumentLot || 1);
+    const usedQtyLots = Math.max(1, Number(used && used._usedQtyLots) || 1);
     if(action === 'close'){
       executeOrder(state.position === 'long' ? 'short' : 'long', 'close', dt, p, 1);
     } else {
       executeOrder(side, 'open', dt, p, leverage || 1);
-      state.qty = Math.max(1, qtyLots * lot);
+      state.qty = Math.max(1, usedQtyLots * usedLot);
       state.entryCommission = commission(p, state.qty);
     }
-    battleSetStatus('Заявка T-Bank отправлена: ' + direction.replace('ORDER_DIRECTION_','') + ', лотов=' + qtyLots + '.', false);
+    const usedPrice = (p * usedLot * usedQtyLots);
+    const balTxt = (Number.isFinite(Number(state.battlePortfolioBalance)) && Number(state.battlePortfolioBalance)>0) ? (' баланс~' + Number(state.battlePortfolioBalance).toFixed(2) + ' ₽') : '';
+    battleSetStatus('Заявка T-Bank отправлена: ' + direction.replace('ORDER_DIRECTION_','') + ', лотов=' + usedQtyLots + ' x lot ' + usedLot + ' (~' + usedPrice.toFixed(2) + ' ₽)' + balTxt + ' (' + battleInstrumentLabel(used||{}) + ').', false);
     render();
     return res;
   }catch(e){
     console.error('battle order error', e);
-    battleSetStatus('Ошибка заявки T-Bank: ' + (e && e.message ? e.message : e) + ' Позиция в тренажёре не изменена (если заявка не ушла).', true);
+    const emsg = (e && e.message) ? e.message : String(e);
+    const isFetch = (e && e.name === 'TypeError') || /failed to fetch/i.test(emsg);
+    const hint = isFetch ? ' Нажмите «Проверить доступ» и примите предупреждение сертификата/доступа в этом браузере.' : '';
+    battleSetStatus('Ошибка заявки T-Bank: ' + emsg + ' [' + battleInstrumentLabel() + ']' + hint, true);
   }finally{
     state.battleBusy = false;
   }
 }
+
 function toggleIndPanel(){
   state.indOpen = !state.indOpen;
   const w=document.getElementById('indWrap'); if(w) w.classList.toggle('open', !!state.indOpen);
@@ -1066,7 +1572,22 @@ function resetForTf(){
 }
 
 function changeSec(secId){ if(+secId===+state.secId) return; state.secId=+secId; closePickers(); applySecurity(true); }
-function changeTf(tfId){ if(+tfId===+state.tfId) return; state.tfId=+tfId; closePickers(); resetForTf(); syncPickers(); render(); }
+function changeTf(tfId){
+  if(+tfId===+state.tfId) return;
+  state.tfId=+tfId;
+  closePickers();
+  if(state.battleMode){
+    stopTimer();
+    state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
+    state.trades=[]; state.totalPnlMoney=0; state.lastPnlMoney=null; state.lastPnlPct=null; state.pending=null; state.markers=[];
+    state.finished=false; state.playing=false; state.started=false;
+    const t=tfData(); if(t){ t.candles=[]; } state.visibleCount=0; state.playIndex=0;
+    syncPickers(); render();
+    loadBattleCandles(true).catch(e=>{ console.error(e); battleSetStatus('Ошибка загрузки свечей T-Bank: '+((e&&e.message)||e), true); });
+    return;
+  }
+  resetForTf(); syncPickers(); render();
+}
 
 function setSpeed(ms){
   state.speedMs=+ms;
@@ -1089,6 +1610,7 @@ function startTimer(){ stopTimer(); state.timer=setInterval(tick, state.speedMs)
 function stopTimer(){ if(state.timer){ clearInterval(state.timer); state.timer=null; } }
 
 function startPause(){
+  if(state.battleMode){ return; }
   if(!state.started){
     state.started=true; state.playing=true;
     if(!state.playbackStartDt) state.playbackStartDt = curDt() || (candles()[0] && candles()[0][0]) || null;
@@ -1106,9 +1628,16 @@ function startPause(){
 
 function resetBlock(){ resetForTf(); }
 function closeAllPositions(){ 
-  if(state.position==='flat' || !canTradeNow()) return; 
+  if(state.position==='flat') return;
+  if(state.battleMode){
+    if(state.battleBusy){ battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
+    if(curPrice()==null){ battleSetStatus('Нет текущей цены для закрытия.', true); return; }
+    const side = state.position==='long' ? 'short' : 'long';
+    void placeBattleOrder(side, 'base');
+    return;
+  }
+  if(!canTradeNow()) return; 
   const side = state.position==='long' ? 'short' : 'long'; 
-  if(state.battleMode){ void placeBattleOrder(side, 1); return; }
   scheduleOrder(side,'close'); 
   render(); 
 }
@@ -1174,36 +1703,46 @@ function executeOrder(side,action,dt,price,leverage){
   }
 }
 
-function buy(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('buy'); flashTradeBtnOnce('buy');
-  // Боевой режим: отправляем рыночную заявку в T-Bank, локальную позицию не меняем заранее.
-  if(state.battleMode){ void placeBattleOrder('long', leverage||1); return; }
-  // По просьбе пользователя: при открытой LONG кнопка "Купить" становится "Закрыть" (противоположная кнопка "Продать" не меняется).
+function buy(leverage){
+  const levArg = (leverage === undefined || leverage === null || leverage === '') ? 'base' : leverage;
+  if(state.battleMode){
+    if(state.battleBusy){ battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
+    const p=curPrice();
+    if(p==null){ battleSetStatus('Нет текущей цены. Дождитесь загрузки свечей T-Bank.', true); return; }
+    playTradeSound('buy'); flashTradeBtnOnce('buy');
+    void placeBattleOrder('long', levArg);
+    return;
+  }
+  if(state.pending) return;
+  if(!state.started) return;
+  const p=curPrice();
+  if(p==null) return;
+  playTradeSound('buy'); flashTradeBtnOnce('buy');
   if(state.position==='long'){ scheduleOrder('short','close'); return; }
   if(state.position==='short'){ return; }
-  scheduleOrder('long','open', leverage||1);
-}
-function sell(leverage){ if(state.pending||!state.started) return; const p=curPrice(); if(p==null) return; playTradeSound('sell'); flashTradeBtnOnce('sell');
-  // Боевой режим: отправляем рыночную заявку в T-Bank, локальную позицию не меняем заранее.
-  if(state.battleMode){ void placeBattleOrder('short', leverage||1); return; }
-  // По просьбе пользователя: при открытой SHORT кнопка "Продать" становится "Закрыть" (противоположная кнопка "Купить" не меняется).
-  if(state.position==='short'){ scheduleOrder('long','close'); return; }
-  if(state.position==='long'){ return; }
-  scheduleOrder('short','open', leverage||1);
+  scheduleOrder('long','open',levArg);
 }
 
-function toggleSignalAuto(kind){
-  if(kind==='tp') state.signalTpAuto=!state.signalTpAuto;
-  if(kind==='sl') state.signalSlAuto=!state.signalSlAuto;
-  render();
+function sell(leverage){
+  const levArg = (leverage === undefined || leverage === null || leverage === '') ? 'base' : leverage;
+  if(state.battleMode){
+    if(state.battleBusy){ battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
+    const p=curPrice();
+    if(p==null){ battleSetStatus('Нет текущей цены. Дождитесь загрузки свечей T-Bank.', true); return; }
+    playTradeSound('sell'); flashTradeBtnOnce('sell');
+    void placeBattleOrder('short', levArg);
+    return;
+  }
+  if(state.pending) return;
+  if(!state.started) return;
+  const p=curPrice();
+  if(p==null) return;
+  playTradeSound('sell'); flashTradeBtnOnce('sell');
+  if(state.position==='short'){ scheduleOrder('long','close'); return; }
+  if(state.position==='long'){ return; }
+  scheduleOrder('short','open',levArg);
 }
-function signalLimitPrice(targetPct){
-  if(state.position==='flat' || state.entryPrice==null) return null;
-  const entry=+state.entryPrice; const dir=state.position==='long'?1:-1;
-  const cRate=Math.max(0,+state.commissionPct||0)/100;
-  const denom=dir-cRate;
-  if(Math.abs(denom)<1e-12) return null;
-  return entry*(targetPct/100 + dir + cRate)/denom;
-}
+
 function playTradeSound(kind){
   try{
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1294,8 +1833,8 @@ function render(){
   // При SHORT: наоборот.
   const buyIsClose = state.position==='long';
   const sellIsClose = state.position==='short';
-  if(buyBtn){ buyBtn.disabled = buyIsClose ? !canTrade : (state.position==='short' ? true : !canTrade); buyBtn.className='ml-big ml-big-buy' + (buyIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); }
-  if(sellBtn){ sellBtn.disabled = sellIsClose ? !canTrade : (state.position==='long' ? true : !canTrade); sellBtn.className='ml-big ml-big-sell' + (sellIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); }
+  if(buyBtn){ buyBtn.disabled = buyIsClose ? !canTrade : (state.position==='short' ? true : !canTrade); buyBtn.className='ml-big ml-big-buy' + (buyIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); buyBtn.title = buyIsClose ? 'Закрыть позицию' : ('Купить: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
+  if(sellBtn){ sellBtn.disabled = sellIsClose ? !canTrade : (state.position==='long' ? true : !canTrade); sellBtn.className='ml-big ml-big-sell' + (sellIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); sellBtn.title = sellIsClose ? 'Закрыть позицию' : ('Продать: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
   const menuInfo=document.getElementById('menuPosInfo');
   if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет данных/свечей'); }
   const buyMain=document.getElementById('buyMain'); const sellMain=document.getElementById('sellMain');
@@ -1304,14 +1843,14 @@ function render(){
   const holdSub = hasPos ? fmtHold(currentHoldMs(), currentHoldBars()) : null;
   const buySub=document.getElementById('buySub'); const sellSub=document.getElementById('sellSub');
   if(buySub){
-    buySub.textContent = buyIsClose ? unrealText : (state.position==='short' ? (holdSub || leverageTitle(1)) : leverageTitle(1));
+    buySub.textContent = buyIsClose ? unrealText : (state.position==='short' ? (holdSub || leverageTitle('base')) : leverageTitle('base'));
     buySub.style.color = buyIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
     buySub.style.fontWeight = buyIsClose ? '900' : '';
     buySub.style.opacity = buyIsClose ? '1' : '';
     buySub.style.textShadow = buyIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
   }
   if(sellSub){
-    sellSub.textContent = sellIsClose ? unrealText : (state.position==='long' ? (holdSub || leverageTitle(1)) : leverageTitle(1));
+    sellSub.textContent = sellIsClose ? unrealText : (state.position==='long' ? (holdSub || leverageTitle('base')) : leverageTitle('base'));
     sellSub.style.color = sellIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
     sellSub.style.fontWeight = sellIsClose ? '900' : '';
     sellSub.style.opacity = sellIsClose ? '1' : '';
@@ -1319,11 +1858,22 @@ function render(){
   }
 
   const startBtn=document.getElementById('startBtn');
-  if(startBtn){
-    startBtn.disabled=false;
-    startBtn.classList.toggle('playing', !!state.started && !!state.playing && !state.finished);
-    startBtn.classList.toggle('paused', !!state.started && !state.playing && !state.finished);
-    startBtn.textContent = !state.started ? 'Старт' : (state.finished ? 'Сначала' : (state.playing ? 'Пауза' : 'Продолжить'));
+  const speedSel=document.getElementById('speedSel');
+  const battleBadge=document.getElementById('battleModeBadge');
+  if(state.battleMode){
+    if(startBtn){ startBtn.style.display='none'; }
+    if(speedSel){ speedSel.style.display='none'; speedSel.disabled=true; }
+    if(battleBadge){ battleBadge.style.display='inline-flex'; battleBadge.textContent='БОЕВОЙ РЕЖИМ'; }
+  } else {
+    if(startBtn){
+      startBtn.style.display='';
+      startBtn.disabled=false;
+      startBtn.classList.toggle('playing', !!state.started && !!state.playing && !state.finished);
+      startBtn.classList.toggle('paused', !!state.started && !state.playing && !state.finished);
+      startBtn.textContent = !state.started ? 'Старт' : (state.finished ? 'Сначала' : (state.playing ? 'Пауза' : 'Продолжить'));
+    }
+    if(speedSel){ speedSel.style.display=''; speedSel.disabled=false; }
+    if(battleBadge){ battleBadge.style.display='none'; }
   }
 
   const simEl = simElapsedStr();
@@ -1346,7 +1896,7 @@ function render(){
 
   const pEl=document.getElementById('pending');
   if(pEl){
-    if(state.pending){ pEl.style.display='block'; pEl.textContent='Отложенное исполнение: '+(state.pending.action==='close'?'закрытие':'открытие')+' '+(state.pending.side==='long'?'лонг':'шорт')+' · '+(state.pending.leverage||1)+'x ...'; }
+    if(state.pending){ const levLabel = (state.pending.leverage==='base'||state.pending.leverage===0)?('10%'):((state.pending.leverage||1)+'x'); pEl.style.display='block'; pEl.textContent='Отложенное исполнение: '+(state.pending.action==='close'?'закрытие':'открытие')+' '+(state.pending.side==='long'?'лонг':'шорт')+' · '+levLabel+' ...'; }
     else { pEl.style.display='none'; pEl.textContent=''; }
   }
 
@@ -1468,6 +2018,14 @@ function drawChart(){
     ctx.strokeStyle=s.color; ctx.lineWidth=1.5; ctx.beginPath(); let started=false;
     for(let i=start;i<n;i++){ const v=s.values[i]; if(v==null) continue; const x=xAt(i-start), y=yPrice(v); if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y); }
     if(started) ctx.stroke();
+  }
+
+    // battle mode subtle tint (no watermark text)
+  if(state.battleMode){
+    ctx.save();
+    ctx.fillStyle='rgba(249,115,22,0.04)';
+    ctx.fillRect(left, priceTop, cw, priceH);
+    ctx.restore();
   }
 
   // trade markers
