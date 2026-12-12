@@ -3951,6 +3951,7 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
     this.loadSignalsForLogic(logicId);
     this.expandedStopsBlocks.add(logicId);
     this.loadStopsForLogic(logicId);
+    this.scrollSignalPickerIntoView();
   }
 
   onPickerSignalKindChange(kind: SignalKind): void {
@@ -3988,10 +3989,26 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
     this.loadSignalsForLogic(logicId);
     this.expandedStopsBlocks.add(logicId);
     this.loadStopsForLogic(logicId);
+    this.scrollSignalPickerIntoView();
   }
 
   isPickerEditing(): boolean {
     return this.signalPicker?.editSignalId != null;
+  }
+
+  private scrollSignalPickerIntoView(): void {
+    // Picker is rendered at the top of the signals block; after adding a signal in a lower
+    // section (e.g. Short/Open) the user stays scrolled down and the picker looks "dead".
+    // Scroll it into view on the next tick (after Angular renders it).
+    setTimeout(() => {
+      const picker = document.querySelector('.indicator-picker');
+      if (!picker) return;
+      const rect = picker.getBoundingClientRect();
+      const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
+      if (!inView) {
+        picker.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }, 0);
   }
 
   pickerPreviewFormula(indicator: IndicatorRow): string {
@@ -5677,6 +5694,32 @@ deleteLogicSecurity(row: LogicSecurityRow, event: Event): void {
 
   testEquityInitialBalance(logicId: number): number | null {
     return this.testEquityByLogic.get(Number(logicId))?.initial_balance ?? null;
+  }
+
+  combatEquityTotal(logicId: number): Array<{ dt: string; value: number }> | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.total ?? null;
+  }
+
+  combatEquityCommission(logicId: number): Array<{ dt: string; value: number }> | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.commission ?? null;
+  }
+
+  combatEquityInitialBalance(logicId: number): number | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.initial_balance ?? null;
+  }
+
+  combatEquityLong(logicId: number): Array<{ dt: string; value: number }> | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.long ?? null;
+  }
+
+  combatEquityShort(logicId: number): Array<{ dt: string; value: number }> | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.short ?? null;
+  }
+
+  combatEquityActiveSecurities(
+    logicId: number
+  ): Array<{ dt: string; value: number }> | null {
+    return this.combatEquityByLogic.get(Number(logicId))?.active_securities ?? null;
   }
 
   testEquityLong(logicId: number): Array<{ dt: string; value: number }> | null {

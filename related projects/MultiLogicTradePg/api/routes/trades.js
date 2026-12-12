@@ -726,6 +726,55 @@ app.get('/api/logic-trades/equity-curve', async (req, res) => {
           : Number.isFinite(initial) && initial > 0
             ? initial
             : 1_000_000;
+
+      // Real/live logic: initial_balance param may be unset (0). Derive baseline as
+      // cash_before_logic_trades = current_cash + buy_notional - sell_notional + commissions.
+      // Uses broker-synced current_balance; only when it is known to avoid bad guesses.
+      if (!isTest && !(Number.isFinite(initial) && initial > 0)) {
+        const { rows: balRows } = await pool.query(
+          `
+          SELECT
+            COALESCE((SELECT NULLIF(param_value, '')::numeric FROM logic_params
+              WHERE logic_id = $1 AND param_key = 'current_balance'), 0)::float8 AS current_balance,
+            COALESCE(SUM(
+              CASE
+                WHEN sd.name = 'Open'  AND ad.name = 'Long'  THEN lt.quantity * lt.price
+                WHEN sd.name = 'Close' AND ad.name = 'Short' THEN lt.quantity * lt.price
+                ELSE 0
+              END
+            ), 0)::float8 AS cash_out_notional,
+            COALESCE(SUM(
+              CASE
+                WHEN sd.name = 'Close' AND ad.name = 'Long'  THEN lt.quantity * lt.price
+                WHEN sd.name = 'Open'  AND ad.name = 'Short' THEN lt.quantity * lt.price
+                ELSE 0
+              END
+            ), 0)::float8 AS cash_in_notional,
+            COALESCE(SUM(COALESCE(lt.commission, 0)), 0)::float8 AS commission
+          FROM logic_trades lt
+          LEFT JOIN sides sd ON sd.id = lt.side_id
+          LEFT JOIN actions ad ON ad.id = lt.action_id
+          WHERE lt.logic_id = $1
+            AND lt.is_test = FALSE
+            AND COALESCE(lt.is_shadow, FALSE) = FALSE
+            AND COALESCE(lt.opt_lane, '') = ''
+            AND lt.status IN ('filled', 'submitted')
+          `,
+          [logicId]
+        );
+        const b = balRows[0] || {};
+        const cashNow = Number(b.current_balance);
+        const cashOutNotional = Number(b.cash_out_notional) || 0;
+        const cashInNotional = Number(b.cash_in_notional) || 0;
+        const commission = Number(b.commission) || 0;
+        // cashNow==0 can mean failed broker sync; only trust positive synced cash.
+        if (Number.isFinite(cashNow) && cashNow > 0) {
+          const derived = cashNow + cashOutNotional - cashInNotional + commission;
+          if (Number.isFinite(derived) && derived > 0) {
+            initialBalance = derived;
+          }
+        }
+      }
     }
 
     // #1040: для теста — equity по снимкам на каждом баре (переоценка открытых

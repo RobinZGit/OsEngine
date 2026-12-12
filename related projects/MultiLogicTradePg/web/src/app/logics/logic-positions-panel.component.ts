@@ -998,7 +998,7 @@ export class LogicPositionsPanelComponent implements OnChanges {
 
   /** Фин. результат в % от начального остатка (Позиции и Тестирование). */
   returnPct(): number | null {
-    const initial = this.startBalance();
+    const initial = this.equityInitialBalance();
     return (this.displayFinancialResult() / initial) * 100;
   }
 

@@ -29366,11 +29366,13 @@ BEGIN
           AND COALESCE(lt.is_shadow, FALSE) = FALSE
           AND lt.broker_order_id IS NOT NULL
           AND btrim(lt.broker_order_id) <> ''
-          -- РћРїСЂР°С€РёРІР°РµРј С‚РѕР»СЊРєРѕ РќР• С„РёРЅР°Р»СЊРЅС‹Рµ Р·Р°СЏРІРєРё: 'filled' СѓР¶Рµ РїСЂРёС€С‘Р» РѕС‚ Р±СЂРѕРєРµСЂР°
-          -- РєР°Рє РїРѕР»РЅРѕРµ РёСЃРїРѕР»РЅРµРЅРёРµ Рё РёР·РјРµРЅРёС‚СЊСЃСЏ РЅРµ РјРѕР¶РµС‚. Р—Р°СЏРІРєРё, РїРѕ РєРѕС‚РѕСЂС‹Рј T-Bank
-          -- РІРµСЂРЅСѓР» 404 (broker_order_missing), Р±РѕР»СЊС€Рµ РЅРµ С‚СЂРѕРіР°РµРј.
+          -- Real trades: reconcile broker execution (price/commission) as source of truth.
+          -- Submitted: always. Filled: recent window only (avoids hammering T-Bank for full history).
           AND COALESCE(lt.broker_order_missing, FALSE) = FALSE
-          AND lt.status = 'submitted'
+          AND (
+            lt.status = 'submitted'
+            OR (lt.status = 'filled' AND lt.executed_at >= NOW() - INTERVAL '14 days')
+          )
           AND (p_logic_id IS NULL OR lt.logic_id = p_logic_id)
           AND a.account_type = 'real'
           AND a.broker_id IN (SELECT id FROM brokers WHERE code = 'T-BANK')
