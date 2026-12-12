@@ -123,13 +123,16 @@ describe('TrainerComponent', () => {
     expect(component.exportStatus).toContain('APK');
   });
 
-  it('scales order qty by leverage and caps at full deposit', () => {
+  it('scales order qty by base/leverage (base=10% deposit, 1x=100%, capped at 10x)', () => {
     component.depositFraction = 0.1;
     const block: any = { visibleCandles: [{ close_price: 100 }], allCandles: [{ close_price: 100 }] };
-    expect(component.orderQty(block, 1)).toBe(1000); // 1_000_000 * 0.1 / 100
-    expect(component.orderQty(block, 3)).toBe(3000);
-    expect(component.orderQty(block, 10)).toBe(10000);
-    expect(component.orderQty(block, 99)).toBe(10000); // capped to 10x and fraction<=1
+    // Base (big Buy/Sell button) = 10% of nominal deposit.
+    expect(component.orderQty(block, 'base')).toBe(1000); // 1_000_000 * 0.1 / 100
+    // Leverage buttons: 1x = 100% deposit, 2x = 200%, etc.
+    expect(component.orderQty(block, 1)).toBe(10000);
+    expect(component.orderQty(block, 3)).toBe(30000);
+    expect(component.orderQty(block, 10)).toBe(100000);
+    expect(component.orderQty(block, 99)).toBe(100000); // capped to 10x
   });
 
   it('closeAllPositions closes open positions in offline blocks', async () => {
