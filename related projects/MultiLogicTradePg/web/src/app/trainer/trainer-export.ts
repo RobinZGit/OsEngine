@@ -398,11 +398,16 @@ function secData(){ return DATA.securities.find(s=>String(s.id)===String(state.s
 function secName(){ const s=secData(); return s ? (s.name||('Sec '+s.id)) : '—'; }
 function tfLabel(){ const t=tfData(); return t ? (t.tf||('TF '+t.id)) : '—'; }
 function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number.isFinite(f)||f<=0) return 0.1; return Math.min(1,f); }
-// Big buy/sell button: 10% of deposit (base fraction). Leverage buttons: 1x=100%, 2x=200%, ...
+/**
+ * Order sizing semantics (agreed 2026-12):
+ * - Big Купить/Продать button = base 10% of deposit (depositFraction, default 0.1).
+ * - Leverage buttons: 1x = 100% deposit, 2x = 200%, ... (NOT 1x=10%).
+ * In battle mode deposit base is real T-Bank account balance; in simulator it's nominalDeposit.
+ */
 function baseOrderFraction(){ return normalizedDepositFraction(); }
 function leveragedFraction(lev){
   const l = Math.max(1, +lev || 1);
-  // Special case: lev===0 means base 10% button.
+  // 'base'/0 => big button => 10% deposit. Numeric leverage => Nx = N*100% deposit.
   if(lev === 0 || lev === 'base') return baseOrderFraction();
   return l; // 1x => 100% deposit, 2x => 200%, etc.
 }

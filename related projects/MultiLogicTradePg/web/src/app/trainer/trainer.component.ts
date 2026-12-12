@@ -144,7 +144,7 @@ interface TrainerBlock {
   lastAnnualPct: number | null;
   tradeMarkers: ChartTradeMarker[];
   signalMarkers: ChartTradeMarker[];
-  pendingOrder: { side: 'long' | 'short'; action: 'open' | 'close'; requestedDt: string; executeAtMs: number; fillPrice: number; leverage?: number } | null;
+  pendingOrder: { side: 'long' | 'short'; action: 'open' | 'close'; requestedDt: string; executeAtMs: number; fillPrice: number; leverage?: number | 'base' } | null;
   executionDelaySumSec: number;
   executionDelayCount: number;
   playbackStartDt: string | null;
@@ -455,9 +455,12 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  leverageTitle(leverage: number): string {
-    const pct = Math.min(1, this.normalizedDepositFraction() * Math.max(1, leverage)) * 100;
-    return `${leverage}x · ${pct.toFixed(pct >= 10 ? 0 : 1)}% депозита`;
+    leverageTitle(leverage: number): string {
+    // Semantics (agreed): big Buy/Sell button = base 10% deposit (depositFraction).
+    // Leverage buttons: 1x = 100% deposit, 2x = 200%, etc. (matches standalone export).
+    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
+    const pct = lev * 100;
+    return `${lev}x · ${pct}% депозита`;
   }
 
     get chartTimeAtLeft(): boolean {
@@ -1221,12 +1224,24 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return this.nominalDeposit;
   }
 
-  private leveragedFraction(leverage = 1): number {
-    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
-    return Math.min(1, this.normalizedDepositFraction() * lev);
+  /**
+   * Order sizing semantics (agreed with user, 2026-12).
+   * - Big Купить/Продать button = base 10% of deposit (depositFraction, default 0.1).
+   * - Leverage buttons: 1x = 100% of deposit, 2x = 200%, ... 10x = 1000%.
+   *   (Important: 1x is NOT 10% here; 10% is the base button. Keep in sync with trainer-export.ts.)
+   * Deposit base: nominalDeposit in simulator, real T-Bank account balance in battle mode.
+   */
+  private baseOrderFraction(): number {
+    return Math.min(1, this.normalizedDepositFraction());
   }
 
-  orderQty(b: TrainerBlock, leverage = 1): number {
+  private leveragedFraction(leverage: number | 'base' = 'base'): number {
+    if (leverage === 'base' || leverage === 0) return this.baseOrderFraction();
+    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
+    return lev; // 1x => 100% deposit, 2x => 200%, etc. (can be >1)
+  }
+
+  orderQty(b: TrainerBlock, leverage: number | 'base' = 'base'): number {
     const price = this.currentPrice(b);
     if (price == null || price <= 0) return 0;
     const frac = this.leveragedFraction(leverage);
@@ -1238,7 +1253,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return Math.max(1, Math.floor((this.nominalDeposit * frac) / price));
   }
 
-  battleQty(b: TrainerBlock, leverage = 1): number {
+  battleQty(b: TrainerBlock, leverage: number | 'base' = 'base'): number {
     return this.orderQty(b, leverage);
   }
 
@@ -1598,7 +1613,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return `${actionText}: исполнение через ~${leftSec} сек`;
   }
 
-  buy(b: TrainerBlock, leverage = 1): void {
+  buy(b: TrainerBlock, leverage: number | 'base' = 'base'): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canBuy(b) || price == null || dt == null) return;
     this.playTradeSound('buy');
@@ -1610,7 +1625,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.queueOrExecute(b, 'long', 'open', dt, leverage);
   }
 
-  sell(b: TrainerBlock, leverage = 1): void {
+  sell(b: TrainerBlock, leverage: number | 'base' = 'base'): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canSell(b) || price == null || dt == null) return;
     this.playTradeSound('sell');
@@ -1622,7 +1637,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.queueOrExecute(b, 'short', 'open', dt, leverage);
   }
 
-  private async placeBattleTrade(b: TrainerBlock, direction: 'buy' | 'sell', leverage = 1): Promise<void> {
+  private async placeBattleTrade(b: TrainerBlock, direction: 'buy' | 'sell', leverage: number | 'base' = 'base'): Promise<void> {
     const acc = this.selectedBattleAccount;
     const priceNow = this.currentPrice(b);
     if (!acc || !b.securityId || priceNow == null) return;
@@ -1686,7 +1701,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (!Number.isFinite(nextOpen) || nextOpen <= 0) return closeCur;
     return closeCur + (nextOpen - closeCur) * ratio;
   }
-  private queueOrExecute(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', dt: string, leverage = 1): void {
+  private queueOrExecute(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', dt: string, leverage: number | 'base' = 'base'): void {
     const delaySec = Math.max(0, Number(this.executionDelaySec) || 0);
     const closeCur = this.currentPrice(b);
     const curDt = this.currentDt(b);
@@ -1716,7 +1731,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     const fillPrice = Number.isFinite(p.fillPrice) ? p.fillPrice : (this.currentPrice(b) ?? NaN);
     if (Number.isFinite(fillPrice)) this.executeOrder(b, p.side, p.action, fillPrice, dt, p.requestedDt, p.leverage ?? 1);
   }
-  private executeOrder(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', price: number, dt: string, requestedDt: string, leverage = 1): void {
+  private executeOrder(b: TrainerBlock, side: 'long' | 'short', action: 'open' | 'close', price: number, dt: string, requestedDt: string, leverage: number | 'base' = 'base'): void {
     const reqMs = dtToMs(requestedDt); const execMs = dtToMs(dt);
     if (Number.isFinite(reqMs) && Number.isFinite(execMs) && execMs >= reqMs) {
       b.executionDelaySumSec += (execMs - reqMs) / 1000;
