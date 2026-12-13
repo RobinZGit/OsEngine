@@ -132,4 +132,34 @@ describe('trainer-export', () => {
     const tf = sec.byTf[String(sec.defaultTfId)];
     expect(tf.candles.length).toBe(300);
   });
+
+  it('defines every inline event handler referenced by the exported HTML', () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-11-25T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const referenced = new Set<string>();
+    for (const attr of html.matchAll(/\bon[a-z]+\s*=\s*"([^"]*)"/g)) {
+      for (const call of attr[1].matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) referenced.add(call[1]);
+    }
+    const missing = [...referenced].filter((name) =>
+      !new RegExp(`function\\s+${name}\\s*\\(`).test(html) &&
+      !new RegExp(`(?:const|let|var)\\s+${name}\\s*=`).test(html)
+    );
+    expect(missing).toEqual([]);
+    expect(referenced.has('toggleSignalAuto')).toBeTrue();
+    expect(html).toContain('id="widgetCurrent"');
+    expect(html).toContain('id="curPnlValue"');
+    for (const fn of ['toggleSignalAuto', 'signalLimitPrice', 'maybeAutoCloseBySignal', 'executeOrder', 'unrealizedPct']) {
+      expect(new RegExp(`function\\s+${fn}\\s*\\(`).test(html)).withContext(fn).toBeTrue();
+    }
+  });
 });

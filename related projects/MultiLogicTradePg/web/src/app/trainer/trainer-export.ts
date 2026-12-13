@@ -116,6 +116,8 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .candle-time-badge{margin-left:auto;font-size:12px;font-weight:800;line-height:1.2;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 1px rgba(0,0,0,.08);flex:0 0 auto;padding-left:8px}
 .candle-time-badge:empty{display:none}
 .chart-meta-bar.time-at-left .candle-time-badge{order:-1;margin-left:0;margin-right:auto;padding-left:0;padding-right:8px}
+@media (max-width:1100px){.chart-meta-bar #markLegend{display:none}}
+@media (max-width:760px){.chart-meta-bar > span:nth-child(3),.chart-meta-bar > span:nth-child(4),.chart-meta-bar > span:nth-child(5){display:none}}
 .ind-topbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9;background:#f8fafc}
 .ind-topbar-label{font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap}
 .ml-menu-toggle{position:absolute;top:8px;right:8px;z-index:20;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.12)}
@@ -233,6 +235,10 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <span class="ml-widget-value" id="widgetTfValue">—</span>
       <span class="ml-widget-sub">нажмите для выбора</span>
     </button>
+    <div class="ml-widget ml-widget-current" id="widgetCurrent" style="left:12px;top:158px" onpointerdown="startWidgetDrag(event,'widgetCurrent')" title="Текущий финрез: открытая позиция — по цене текущей свечи; после закрытия — результат последней сделки">
+      <span class="ml-widget-label">Текущий финрез</span>
+      <span class="ml-widget-value flat" id="curPnlValue">—</span>
+    </div>
     <div class="ml-picker" id="paperPicker"></div>
     <div class="ml-picker" id="tfPicker"></div>
     <div class="ml-menu" id="mlMenu">
@@ -656,7 +662,8 @@ function updateCandleTimeBadge(){
   }
   const hh=String(d.getHours()).padStart(2,'0'), mm=String(d.getMinutes()).padStart(2,'0');
   const dd=String(d.getDate()).padStart(2,'0'), mo=String(d.getMonth()+1).padStart(2,'0');
-  el.textContent=dd+'.'+mo+' '+hh+':'+mm;
+  const simEl=simElapsedStr();
+  el.textContent=dd+'.'+mo+' '+hh+':'+mm + (simEl && simEl!=='-' ? ' · '+simEl : '');
   const st=candleTimeOfDayStyle(d.getHours()+d.getMinutes()/60+d.getSeconds()/3600);
   if(bar){ bar.style.backgroundColor=st.bg; bar.style.color=st.color; bar.style.borderColor=st.border; bar.classList.toggle('time-at-left', !!state.reversed); }
 }
@@ -1406,7 +1413,7 @@ function onWidgetClick(ev, kind){
   syncPickers();
 }
 function resetMobileView(){
-  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
     el.style.left=''; el.style.top=''; el.style.right=''; el.style.bottom='';
   });
@@ -1414,6 +1421,7 @@ function resetMobileView(){
   const wAnnual=document.getElementById('widgetAnnual'); if(wAnnual){ wAnnual.style.left='12px'; wAnnual.style.top='84px'; }
   const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='190px'; wPaper.style.top='10px'; }
   const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='190px'; wTf.style.top='84px'; }
+  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='12px'; wCur.style.top='158px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
   toggleMenu(false); syncPickers();
@@ -1422,7 +1430,7 @@ function applySavedWidgetPositions(){
   try{
     const raw=localStorage.getItem(MOBILE_LAYOUT_KEY); if(!raw) return;
     const pos=JSON.parse(raw); if(!pos || typeof pos!=='object') return;
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
       const p=pos[id]; const el=document.getElementById(id);
       if(!p || !el || typeof p.left!=='number' || typeof p.top!=='number') return;
       el.style.left=Math.max(0,p.left)+'px'; el.style.top=Math.max(0,p.top)+'px'; el.style.right='auto'; el.style.bottom='auto';
@@ -1434,7 +1442,7 @@ function persistWidgetPositions(){
     const area=document.getElementById('chartArea'); if(!area) return;
     const ar=area.getBoundingClientRect();
     const pos={};
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf'].forEach(id=>{
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
       const el=document.getElementById(id); if(!el) return;
       const r=el.getBoundingClientRect();
       pos[id]={left:Math.max(0,Math.round(r.left-ar.left)), top:Math.max(0,Math.round(r.top-ar.top))};
@@ -1610,6 +1618,12 @@ function onSpeedRange(idx){ idx=Math.max(0,Math.min(SPEEDS.length-1,+idx||0)); s
   }catch(_e){ /* не ломаем экспорт */ }
   render(); }
 function toggleDirection(){ state.reversed=!state.reversed; render(); }
+function toggleSignalAuto(kind){
+  if(kind==='tp') state.signalTpAuto=!state.signalTpAuto;
+  else if(kind==='sl') state.signalSlAuto=!state.signalSlAuto;
+  else return;
+  render();
+}
 
 function startTimer(){ stopTimer(); state.timer=setInterval(tick, state.speedMs); }
 function stopTimer(){ if(state.timer){ clearInterval(state.timer); state.timer=null; } }
@@ -1781,6 +1795,23 @@ function flashTradeBtn(which){
   btn.classList.add('btn-flash-3');
   setTimeout(()=>btn.classList.remove('btn-flash-3'), 1400);
 }
+function signalLimitPrice(targetPct){
+  if(state.position==='flat' || state.entryPrice==null) return null;
+  const entry=+state.entryPrice;
+  const dir=state.position==='long'?1:-1;
+  const qty=Math.max(1, Number(state.qty)||1);
+  const cRate=Math.max(0, Number(state.commissionPct)||0)/100;
+  if(state.battleMode){
+    const halfC=cRate/2;
+    const denom=dir-halfC;
+    if(Math.abs(denom)<1e-12) return null;
+    const ec=Math.max(0, Number(state.entryCommission)||0)/qty;
+    return (entry*(targetPct/100+dir+halfC)+ec)/denom;
+  }
+  const denom=dir-cRate;
+  if(Math.abs(denom)<1e-12) return null;
+  return entry*(targetPct/100+dir+cRate)/denom;
+}
 function maybeAutoCloseBySignal(){
   if(state.position==='flat' || state.pending) return;
   const pct = unrealizedPct();
@@ -1816,6 +1847,10 @@ function render(){
     gTotalPct.innerHTML = (totalPct==null?'':('<span class="'+pnlClass(totalPct)+'">'+fmtPct(totalPct)+'</span>'));
     gTotalPct.className = 'ml-widget-sub ' + pnlClass(totalPct);
   }
+  // Текущий финрез: у открытой позиции — по цене текущей свечи; после закрытия — результат последней сделки.
+  const curPnl = state.position!=='flat' ? unrealizedMoney() : state.lastPnlMoney;
+  const curPnlEl=document.getElementById('curPnlValue');
+  if(curPnlEl){ curPnlEl.textContent = curPnl==null ? '—' : fmtMoney(curPnl); curPnlEl.className='ml-widget-value '+pnlClass(curPnl); applyPnlWidgetStyle(curPnlEl, curPnl, 'money'); }
   const annualWidget=document.getElementById('annualWidget');
   if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+pnlClass(annual); applyPnlWidgetStyle(annualWidget, annual, 'pct'); }
   const holdWidget=document.getElementById('holdWidget');

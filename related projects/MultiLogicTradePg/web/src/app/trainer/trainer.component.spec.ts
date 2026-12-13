@@ -157,7 +157,7 @@ describe('TrainerComponent', () => {
     component.mobileDetailsOpen = true;
     component.mobileBlockPickerOpen = true;
     component.mobileTfPickerOpen = true;
-    component.widgetPos = { total: { x: 40, y: 30 }, annual: { x: 10, y: 10 }, paper: { x: 1, y: 2 }, tf: { x: 3, y: 4 } };
+    component.widgetPos = { total: { x: 40, y: 30 }, annual: { x: 10, y: 10 }, paper: { x: 1, y: 2 }, tf: { x: 3, y: 4 }, current: { x: 5, y: 6 }, final: { x: 7, y: 8 } };
 
     component.resetMobileView();
 
@@ -166,6 +166,8 @@ describe('TrainerComponent', () => {
     expect(component.widgetPos.annual).toEqual({ x: 7, y: 26 });
     expect(component.widgetPos.paper).toEqual({ x: 62, y: 8 });
     expect(component.widgetPos.tf).toEqual({ x: 62, y: 26 });
+    expect(component.widgetPos.current).toEqual({ x: 7, y: 44 });
+    expect(component.widgetPos.final).toEqual({ x: 62, y: 44 });
     expect(component.mobileMenuOpen).toBeFalse();
     expect(component.mobileDetailsOpen).toBeFalse();
     expect(component.mobileBlockPickerOpen).toBeFalse();

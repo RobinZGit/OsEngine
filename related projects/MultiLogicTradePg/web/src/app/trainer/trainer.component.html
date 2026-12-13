@@ -45,6 +45,18 @@
             <span class="ml-widget-value ml-widget-value-text">{{ timeframeLabel(timeframeId) }}</span>
           </button>
 
+          <div class="ml-widget ml-widget-current" [style.left.%]="widgetPos.current.x" [style.top.%]="widgetPos.current.y"
+            (pointerdown)="startWidgetDrag($event, 'current')" title="Текущий финрез: открытая позиция — по текущей свече; после закрытия — результат последней сделки">
+            <span class="ml-widget-label">Текущий финрез</span>
+            <span class="ml-widget-value" [ngClass]="pnlClass(activeCurrentPnl)" [ngStyle]="pnlWidgetStyle(activeCurrentPnl, 'money')">{{ activeCurrentPnl == null ? '—' : formatPnl(activeCurrentPnl) }}</span>
+          </div>
+
+          <div class="ml-widget ml-widget-final" [style.left.%]="widgetPos.final.x" [style.top.%]="widgetPos.final.y"
+            (pointerdown)="startWidgetDrag($event, 'final')" title="Итоговый финрез текущей бумаги: закрытые сделки + открытая позиция">
+            <span class="ml-widget-label">Итоговый финрез</span>
+            <span class="ml-widget-value" [ngClass]="pnlClass(activeTotalPnl)" [ngStyle]="pnlWidgetStyle(activeTotalPnl, 'money')">{{ formatPnl(activeTotalPnl) }}</span>
+          </div>
+
           <div class="ml-chart">
             <app-price-chart
               [candles]="b.visibleCandles"
@@ -73,7 +85,7 @@
           <button type="button" class="ml-start-btn" [class.playing]="b.playing" [class.paused]="b.started && !b.playing && !b.finished" [class.finished]="b.finished"
             (click)="onStartPauseClick(b)" [disabled]="b.loading" [title]="startPauseLabel(b)">{{ startPauseLabel(b) }}</button>
           <div class="ml-timebar-right">{{ b.playIndex }} / {{ b.allCandles.length }}</div>
-          <div class="ml-candle-time">{{ activeCandleTimeLabel }}</div>
+          <div class="ml-candle-time">{{ activeCandleTimeLabel }}@if (activeElapsedLabel) {<span class="ml-elapsed"> · {{ activeElapsedLabel }}</span>}</div>
         </div>
 
         @if (mobileBlockPickerOpen) {
@@ -514,63 +526,6 @@
               }
             </div>
           </div>
-          <div class="block-head-actions">
-                        <button type="button" class="tca-btn tca-buy" [class.tca-close]="b.position === 'short'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canBuy(b)" (click)="buy(b)" [class.btn-flash-3]="!!b.buyBtnFlash">
-
-              <span class="tca-main">{{ b.buyBtnFlash?.text || (b.position === 'short' ? 'Закрыть' : 'Купить') }}</span>
-
-              <span class="tca-sub" [class.finres-bright-pos]="b.position === 'short' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'short' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'short' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
-
-            </button>
-
-            <button type="button" class="tca-btn tca-sell" [class.tca-close-sell]="b.position === 'long'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canSell(b)" (click)="sell(b)" [class.btn-flash-3]="!!b.sellBtnFlash">
-
-              <span class="tca-main">{{ b.sellBtnFlash?.text || (b.position === 'long' ? 'Закрыть' : 'Продать') }}</span>
-
-              <span class="tca-sub" [class.finres-bright-pos]="b.position === 'long' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'long' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'long' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
-
-            </button>
-
-                        <div class="signal-toggles">
-              <div class="signal-toggle-item">
-                <button type="button" class="signal-toggle-btn signal-toggle-tp" [class.active]="signalTpAuto" (click)="signalTpAuto = !signalTpAuto" [title]="signalTpAuto ? 'Авто тейк-профит: включён' : 'Авто тейк-профит: выключен'">
-                  <span class="signal-toggle-check">{{ signalTpAuto ? '✓' : '○' }}</span>
-                  <span class="signal-toggle-label">TP</span>
-                </button>
-                <input class="signal-toggle-pct" type="number" step="0.1" min="0" [(ngModel)]="signalTpPct" title="Процент тейк-профит, %" />
-              </div>
-              <div class="signal-toggle-item">
-                <button type="button" class="signal-toggle-btn signal-toggle-sl" [class.active]="signalSlAuto" (click)="signalSlAuto = !signalSlAuto" [title]="signalSlAuto ? 'Авто стоп-лосс: включён' : 'Авто стоп-лосс: выключен'">
-                  <span class="signal-toggle-check">{{ signalSlAuto ? '✓' : '○' }}</span>
-                  <span class="signal-toggle-label">SL</span>
-                </button>
-                <input class="signal-toggle-pct" type="number" step="0.1" min="0" [(ngModel)]="signalSlPct" title="Процент стоп-лосс, %" />
-              </div>
-            </div>
-
-            <button type="button" class="tca-btn tca-start" (click)="onStartPauseClick(b)" [disabled]="b.loading">
-              <span class="tca-main">{{ startPauseLabel(b) }}</span>
-              <span class="tca-sub">{{ startPauseSubLabel(b) }}</span>
-            </button>
-            <button type="button" class="tca-btn tca-reset" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сначала</button>
-            <div class="tca-info tca-total">
-              <div class="tca-lbl">Итоговый финрез</div>
-              <div class="tca-val" [ngClass]="pnlClass(totalPnlWithUnrealized(b))">
-                {{ formatPnl(totalPnlWithUnrealized(b)) }}
-                <span class="tca-pct">{{ formatPct(totalPnlPct(b)) }}</span>
-              </div>
-            </div>
-            <div class="tca-info tca-holding">
-              <div class="tca-lbl">Время удержания</div>
-              <div class="tca-val tca-hold-val">{{ b.position !== 'flat' ? positionHoldingText(b) : lastTradeHoldingText(b) }}</div>
-              <div class="tca-hold">Ср.: {{ avgHoldingText(b) }}</div>
-            </div>
-            <div class="tca-info tca-annual">
-              <div class="tca-lbl">Годовых</div>
-              <div class="tca-val" [ngClass]="pnlClass(totalAnnualPct(b))">{{ formatPct(totalAnnualPct(b)) || '—' }}</div>
-              <div class="tca-hold">пересчёт в реальном времени</div>
-            </div>
-          </div>
         </div>
 
         @if (b.loadingError) { <div class="block-error">{{ b.loadingError }}</div> }
@@ -591,6 +546,63 @@
           </app-price-chart>
         </div>
 
+        <div class="block-head-actions block-actions-under">
+          <button type="button" class="tca-btn tca-buy" [class.tca-close]="b.position === 'short'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canBuy(b)" (click)="buy(b)" [class.btn-flash-3]="!!b.buyBtnFlash">
+
+            <span class="tca-main">{{ b.buyBtnFlash?.text || (b.position === 'short' ? 'Закрыть' : 'Купить') }}</span>
+
+            <span class="tca-sub" [class.finres-bright-pos]="b.position === 'short' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'short' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'short' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
+
+          </button>
+
+          <button type="button" class="tca-btn tca-sell" [class.tca-close-sell]="b.position === 'long'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canSell(b)" (click)="sell(b)" [class.btn-flash-3]="!!b.sellBtnFlash">
+
+            <span class="tca-main">{{ b.sellBtnFlash?.text || (b.position === 'long' ? 'Закрыть' : 'Продать') }}</span>
+
+            <span class="tca-sub" [class.finres-bright-pos]="b.position === 'long' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position === 'long' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position === 'long' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position !== 'flat' ? positionHoldingText(b) : 'рычаг') }}</span>
+
+          </button>
+
+          <div class="signal-toggles">
+            <div class="signal-toggle-item">
+              <button type="button" class="signal-toggle-btn signal-toggle-tp" [class.active]="signalTpAuto" (click)="signalTpAuto = !signalTpAuto" [title]="signalTpAuto ? 'Авто тейк-профит: включён' : 'Авто тейк-профит: выключен'">
+                <span class="signal-toggle-check">{{ signalTpAuto ? '✓' : '○' }}</span>
+                <span class="signal-toggle-label">TP</span>
+              </button>
+              <input class="signal-toggle-pct" type="number" step="0.1" min="0" [(ngModel)]="signalTpPct" title="Процент тейк-профит, %" />
+            </div>
+            <div class="signal-toggle-item">
+              <button type="button" class="signal-toggle-btn signal-toggle-sl" [class.active]="signalSlAuto" (click)="signalSlAuto = !signalSlAuto" [title]="signalSlAuto ? 'Авто стоп-лосс: включён' : 'Авто стоп-лосс: выключен'">
+                <span class="signal-toggle-check">{{ signalSlAuto ? '✓' : '○' }}</span>
+                <span class="signal-toggle-label">SL</span>
+              </button>
+              <input class="signal-toggle-pct" type="number" step="0.1" min="0" [(ngModel)]="signalSlPct" title="Процент стоп-лосс, %" />
+            </div>
+          </div>
+
+          <button type="button" class="tca-btn tca-start" (click)="onStartPauseClick(b)" [disabled]="b.loading">
+            <span class="tca-main">{{ startPauseLabel(b) }}</span>
+            <span class="tca-sub">{{ startPauseSubLabel(b) }}</span>
+          </button>
+          <button type="button" class="tca-btn tca-reset" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сначала</button>
+          <div class="tca-info tca-total">
+            <div class="tca-lbl">Итоговый финрез</div>
+            <div class="tca-val" [ngClass]="pnlClass(totalPnlWithUnrealized(b))">
+              {{ formatPnl(totalPnlWithUnrealized(b)) }}
+              <span class="tca-pct">{{ formatPct(totalPnlPct(b)) }}</span>
+            </div>
+          </div>
+          <div class="tca-info tca-holding">
+            <div class="tca-lbl">Время удержания</div>
+            <div class="tca-val tca-hold-val">{{ b.position !== 'flat' ? positionHoldingText(b) : lastTradeHoldingText(b) }}</div>
+            <div class="tca-hold">Ср.: {{ avgHoldingText(b) }}</div>
+          </div>
+          <div class="tca-info tca-annual">
+            <div class="tca-lbl">Годовых</div>
+            <div class="tca-val" [ngClass]="pnlClass(totalAnnualPct(b))">{{ formatPct(totalAnnualPct(b)) || '—' }}</div>
+            <div class="tca-hold">пересчёт в реальном времени</div>
+          </div>
+        </div>
         <details class="block-details" [open]="b.detailsOpen" (toggle)="b.detailsOpen = $any($event.target).open">
           <summary class="block-details-summary">
             <span class="block-details-summary-title">Добавить индикатор / сделки</span>

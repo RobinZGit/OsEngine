@@ -62,6 +62,8 @@ type IndicatorCode =
   | 'RSI' | 'MACD' | 'STOCH' | 'ATR' | 'CCI' | 'ADX' | 'ROC' | 'OBV' | 'MFI' | 'VWAP'
   | 'KELTNER' | 'POLY' | 'TRIG';
 
+type WidgetKey = 'total' | 'annual' | 'paper' | 'tf' | 'current' | 'final';
+
 interface IndicatorDef {
   code: IndicatorCode;
   name: string;
@@ -344,11 +346,11 @@ export class TrainerComponent implements OnInit, OnDestroy {
   readonly leverageSellOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
   /** Buy (right): 1x near center, 10x near edge. Mirrored by CSS direction. */
   readonly leverageBuyOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
-  widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 } };
+  widgetPos: Record<WidgetKey, { x: number; y: number }> = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 }, current: { x: 7, y: 44 }, final: { x: 62, y: 44 } };
   private readonly mobileLayoutKey = 'ml-trainer-mobile-layout-v2';
   mobileTfPickerOpen = false;
   private widgetDrag: {
-    key: 'total' | 'annual' | 'paper' | 'tf';
+    key: WidgetKey;
     startX: number;
     startY: number;
     baseX: number;
@@ -518,7 +520,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       const raw = localStorage.getItem(this.mobileLayoutKey);
       if (!raw) return;
       const parsed = JSON.parse(raw) as any;
-      const keys = ['total', 'annual', 'paper', 'tf'] as const;
+      const keys: readonly WidgetKey[] = ['total', 'annual', 'paper', 'tf', 'current', 'final'];
       for (const key of keys) {
         const p = parsed?.[key];
         if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
@@ -536,7 +538,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
   }
 
   resetMobileView(): void {
-    this.widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 } };
+    this.widgetPos = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 }, current: { x: 7, y: 44 }, final: { x: 62, y: 44 } };
     this.widgetDrag = null;
     this.mobileMenuOpen = false;
     this.mobileDetailsOpen = false;
@@ -547,7 +549,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  startWidgetDrag(event: PointerEvent, key: 'total' | 'annual' | 'paper' | 'tf'): void {
+  startWidgetDrag(event: PointerEvent, key: WidgetKey): void {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const host = (event.currentTarget as HTMLElement).closest('.ml-top') as HTMLElement | null;
     if (!host) return;
@@ -1540,6 +1542,27 @@ export class TrainerComponent implements OnInit, OnDestroy {
   avgExecutionDelaySec(b: TrainerBlock): number | null {
     if (b.executionDelayCount <= 0) return null;
     return b.executionDelaySumSec / b.executionDelayCount;
+  }
+
+  /** Текущий финрез: у открытой позиции — по цене текущей свечи; после закрытия — результат последней сделки (не меняется). */
+  get activeCurrentPnl(): number | null {
+    const b = this.activeBlock;
+    if (!b) return null;
+    return b.position !== 'flat' ? this.unrealizedPnl(b) : this.toNumber(b.lastPnl);
+  }
+
+  /** Итоговый финрез активной бумаги: закрытые сделки + текущая открытая позиция. */
+  get activeTotalPnl(): number {
+    const b = this.activeBlock;
+    return b ? this.totalPnlWithUnrealized(b) : 0;
+  }
+
+  /** Часы торговли по свечам: на паузе не растут, при продолжении снова прибавляются. */
+  get activeElapsedLabel(): string {
+    const b = this.activeBlock;
+    if (!b) return '';
+    const elapsed = this.simulatedElapsed(b);
+    return elapsed === '-' ? '' : elapsed;
   }
 
   get globalTotalPnl(): number {
