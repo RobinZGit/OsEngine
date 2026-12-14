@@ -265,10 +265,16 @@ app.put('/api/logic-params', async (req, res) => {
       return;
     }
     if (exists[0].is_enabled) {
-      res.status(409).json({
-        error: 'Сначала отключите логику, затем меняйте параметры',
-      });
-      return;
+      const allowedWhenEnabled = new Set(['non_trading_periods_mode', 'use_non_trading_periods', 'close_positions_eod']);
+      const keys = Object.keys(parsed || {}).filter((k) => k !== 'reset_balance' && parsed[k] !== undefined);
+      const disallowed = keys.filter((k) => !allowedWhenEnabled.has(k));
+      if (disallowed.length > 0) {
+        res.status(409).json({
+          error: 'Сначала отключите логику, затем меняйте эти параметры',
+          disallowed,
+        });
+        return;
+      }
     }
     const trading = await saveTradingParams(pool, logicId, parsed);
     const params = await getLogicParamsDetailed(pool, logicId);
