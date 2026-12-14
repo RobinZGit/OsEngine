@@ -813,6 +813,17 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     return value != null ? value : null;
   }
 
+  private isTradingSessionDt(dt: string | null | undefined): boolean {
+    if (!dt) return true;
+    const d = new Date(String(dt).replace(' ', 'T'));
+    if (Number.isNaN(d.getTime())) return true;
+    const day = d.getDay(); // 0 Sun, 6 Sat
+    if (day === 0 || day === 6) return false;
+    const minutes = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    // MOEX equity main session: 10:00-18:40. Non-trading -> light gray.
+    return minutes >= 10 * 60 && minutes < 18 * 60 + 40;
+  }
+
   private redrawNow(): void {
     const t0 = performance.now();
     const canvas = this.canvasRef?.nativeElement;
@@ -838,6 +849,8 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cssW, cssH);
 
     const pad = this.chartPadding();
     const msgSize = this.px(13);
@@ -936,6 +949,15 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     maxP += pricePad;
     const yScale = (p: number) => priceTop + priceH - ((p - minP) / (maxP - minP)) * priceH;
 
+    // Non-trading session shading (MOEX 10:00-18:40 weekdays = white, else gray), sharp per-candle boundary.
+    ctx.fillStyle = '#cfd6df';
+    for (let i = 0; i < visible.length; i++) {
+      if (this.isTradingSessionDt(visible[i]?.dt)) continue;
+      const vi = this.xIndex(i, visible.length);
+      const xLeft = pad.left + vi * cw;
+      ctx.fillRect(xLeft, priceTop, cw, priceBottom - priceTop);
+    }
+
     const axisSize = this.px(10);
     ctx.strokeStyle = '#e5e7eb';
     ctx.lineWidth = 1;
@@ -1033,6 +1055,14 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
 
       ctx.fillStyle = '#fafafa';
       ctx.fillRect(pad.left, pTop, cssW - pad.left - pad.right, paneH);
+      // non-trading session shading in indicator panes too
+      ctx.fillStyle = '#cfd6df';
+      for (let i = 0; i < visible.length; i++) {
+        if (this.isTradingSessionDt(visible[i]?.dt)) continue;
+        const vi = this.xIndex(i, visible.length);
+        const xLeft = pad.left + vi * cw;
+        ctx.fillRect(xLeft, pTop, cw, paneH);
+      }
       ctx.strokeStyle = '#e2e8f0';
       ctx.strokeRect(pad.left, pTop, cssW - pad.left - pad.right, paneH);
 

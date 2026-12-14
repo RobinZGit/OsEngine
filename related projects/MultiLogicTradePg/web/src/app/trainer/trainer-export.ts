@@ -644,6 +644,15 @@ function candleTimeOfDayStyle(hour){
   const lum=(0.2126*r+0.7152*g+0.0722*bl)/255;
   return {bg:'rgb('+r+','+g+','+bl+')', color: lum>0.62?'#1e293b':'#f8fafc', border: lum>0.62?'rgba(15,23,42,.18)':'rgba(255,255,255,.22)'};
 }
+function isTradingSessionDt(dt){
+  const d = new Date(String(dt).replace(' ','T'));
+  if(Number.isNaN(d.getTime())) return true;
+  const day = d.getDay(); // 0 Sun, 6 Sat
+  if(day===0 || day===6) return false;
+  const minutes = d.getHours()*60 + d.getMinutes() + d.getSeconds()/60;
+  // MOEX equity main session: 10:00-18:40 MSK. Non-trading shown as light gray.
+  return minutes >= 10*60 && minutes < 18*60 + 40;
+}
 function updateCandleTimeBadge(){
   const el=document.getElementById('candleTimeBadge');
   const bar=document.getElementById('chartMetaBar');
@@ -1990,8 +1999,8 @@ function drawChart(){
   const H=Math.max(260, Math.floor(wrap.clientHeight-2));
   if(canvas.width!==W*dpr||canvas.height!==H*dpr){ canvas.width=W*dpr; canvas.height=H*dpr; canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
   const ctx=canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
   const t=tfData(); const all=t?t.candles:[]; const n=state.visibleCount;
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
   if(!all.length||n<=0){ ctx.fillStyle='#64748b'; ctx.fillText('Нет данных',20,30); return; }
   const windowSize=140;
   const start=Math.max(0,n-windowSize);
@@ -2038,6 +2047,14 @@ function drawChart(){
   if(!Number.isFinite(minP)||!Number.isFinite(maxP)||minP===maxP){ minP-=1; maxP+=1; }
   const pad=(maxP-minP)*0.06; minP-=pad; maxP+=pad;
   const yPrice=p=>priceTop+(maxP-p)/(maxP-minP)*priceH;
+
+  // non-trading session background (sharp per-candle boundaries, MOEX 10:00-18:40 weekdays)
+  ctx.fillStyle='#cfd6df';
+  for(let i=0;i<slice.length;i++){
+    if(isTradingSessionDt(slice[i][0])) continue;
+    const x0 = left + xIdx(i)*xStep;
+    ctx.fillRect(x0, priceTop, xStep, priceH);
+  }
 
   // grid
   ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=1;
@@ -2096,6 +2113,13 @@ function drawChart(){
   for(const g of offPriceGroups){
     const pTop=paneTop, pH=paneH, pBottom=pTop+pH;
     ctx.fillStyle='#fafafa'; ctx.fillRect(left,pTop,cw,pH);
+    // non-trading session shading in indicator panes
+    ctx.fillStyle='#cfd6df';
+    for(let i=0;i<slice.length;i++){
+      if(isTradingSessionDt(slice[i][0])) continue;
+      const x0 = left + xIdx(i)*xStep;
+      ctx.fillRect(x0, pTop, xStep, pH);
+    }
     ctx.strokeStyle='#e2e8f0'; ctx.strokeRect(left,pTop,cw,pH);
     // range
     let mn=Infinity,mx=-Infinity;
