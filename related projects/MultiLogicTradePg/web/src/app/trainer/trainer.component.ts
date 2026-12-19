@@ -564,9 +564,16 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   onTfOptionChange(key: string): void {
     if (!key || key === this.selectedTfKey) return;
+    const opt = this.tfOptions.find((o) => o.key === key) ?? null;
+    const parsedRealId = key.startsWith('real:') ? Number(key.slice(5)) : NaN;
+    const nextTfId = opt
+      ? (opt.kind === 'real' ? opt.id : opt.targetId)
+      : (Number.isFinite(parsedRealId) ? parsedRealId : this.timeframeId);
+    if (nextTfId == null) return;
+    // no-op when the effective timeframe is unchanged (guards direct calls / empty tfOptions in tests)
+    if (nextTfId === this.timeframeId && (this.selectedTfKey === key || (this.selectedTfKey === '' && key === `real:${this.timeframeId}`))) return;
     this.selectedTfKey = key;
-    const opt = this.selectedTfOption;
-    this.timeframeId = opt ? (opt.kind === 'real' ? opt.id : opt.targetId) : this.timeframeId;
+    this.timeframeId = nextTfId;
     for (const b of this.blocks) {
       void this.startBlock(b);
     }
@@ -895,7 +902,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
   // Совместимость (не используется напрямую после добавления composed TF).
   onTimeframeChange(tfId: number | null): void {
     if (tfId == null) return;
-    this.onTfOptionChange(`real:${tfId}`);
+    const key = `real:${tfId}`;
+    if (key === this.selectedTfKey || tfId === this.timeframeId) return;
+    this.onTfOptionChange(key);
   }
 
 

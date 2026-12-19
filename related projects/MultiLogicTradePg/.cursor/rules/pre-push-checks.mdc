@@ -1,0 +1,16 @@
+﻿---
+description: Обязательные проверки MultiLogicTradePg перед выкладкой (push/deploy)
+alwaysApply: true
+---
+
+# Перед push/deploy MultiLogicTradePg
+
+Перед каждым `git push` / выкладкой, если менялся `related projects/MultiLogicTradePg/web/**` (или любой код, который попадает в GitHub Pages build):
+
+1. Прогнать unit-тесты web (тот же набор, что в CI):
+   - `cd "related projects/MultiLogicTradePg/web"`
+   - `npm run test:unit -- --browsers=ChromeHeadlessCI`
+2. Если менялся TS-код — минимум `npx tsc -p tsconfig.app.json --noEmit`.
+3. Не пушить при красных тестах/ошибках компиляции. CI (`.github/workflows/pages.yml`, job `Unit tests (Angular)`) должен оставаться зелёным.
+
+Типовые ловушки: после рефакторинга `trainer` (composed TF / `selectedTfKey` / `onTimeframeChange` / `onTfOptionChange`) обязательно прогонять полный unit suite — там есть регресс-тесты на смену таймфрейма.
