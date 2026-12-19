@@ -42,7 +42,7 @@
           <button type="button" class="ml-widget ml-widget-tf" [style.left.%]="widgetPos.tf.x" [style.top.%]="widgetPos.tf.y"
             (pointerdown)="startWidgetDrag($event, 'tf')" (click)="onWidgetClick($event, 'tf')" title="Таймфрейм: перетащите или нажмите">
             <span class="ml-widget-label">Таймфрейм</span>
-            <span class="ml-widget-value ml-widget-value-text">{{ timeframeLabel(timeframeId) }}</span>
+            <span class="ml-widget-value ml-widget-value-text">{{ selectedTfLabel }}</span>
           </button>
 
           <div class="ml-widget ml-widget-current" [style.left.%]="widgetPos.current.x" [style.top.%]="widgetPos.current.y"
@@ -67,7 +67,7 @@
               [showToolbarCandleTime]="false"
             >
               <div chartToolbarActions class="trainer-chart-nav">
-                <span class="tca-nav">{{ b.securityName }} · {{ b.playIndex }} / {{ b.allCandles.length }}</span>
+                <span class="tca-nav">{{ b.securityName }} · {{ blockPlayPos(b) }} / {{ blockPlayTotal(b) }}</span>
               </div>
             </app-price-chart>
           </div>
@@ -84,7 +84,7 @@
           </div>
           <button type="button" class="ml-start-btn" [class.playing]="b.playing" [class.paused]="b.started && !b.playing && !b.finished" [class.finished]="b.finished"
             (click)="onStartPauseClick(b)" [disabled]="b.loading" [title]="startPauseLabel(b)">{{ startPauseLabel(b) }}</button>
-          <div class="ml-timebar-right">{{ b.playIndex }} / {{ b.allCandles.length }}</div>
+          <div class="ml-timebar-right">{{ blockPlayPos(b) }} / {{ blockPlayTotal(b) }}</div>
           <div class="ml-candle-time">{{ activeCandleTimeLabel }}@if (activeElapsedLabel) {<span class="ml-elapsed"> · {{ activeElapsedLabel }}</span>}</div>
         </div>
 
@@ -111,54 +111,23 @@
           </div>
         }
 
-        @if (mobileTfPickerOpen) {
+                @if (mobileTfPickerOpen) {
           <div class="ml-picker card ml-picker-tf">
             <div class="ml-picker-head">
               <strong>Таймфрейм</strong>
               <button type="button" class="ml-icon-btn" (click)="mobileTfPickerOpen = false">✕</button>
             </div>
             <div class="ml-picker-list">
-              @for (tf of timeframes; track tf.id) {
-                <button type="button" class="ml-picker-item" [class.active]="tf.id === timeframeId" (click)="selectMobileTimeframe(tf.id)">
-                  <span>{{ tf.tf }}</span>
+              @for (o of tfOptions; track o.key) {
+                <button type="button" class="ml-picker-item" [class.active]="o.key === selectedTfKey" (click)="selectMobileTfOption(o.key)">
+                  <span>{{ o.label }}</span>
                 </button>
               }
             </div>
           </div>
         }
 
-        <div class="ml-bottom">
-          <div class="ml-edge-gap"></div>
-          <div class="ml-side ml-side-sell">
-            @for (lev of leverageSellOptions; track lev) {
-              <button type="button" class="ml-lev-btn ml-lev-sell" [class.ml-lev-close]="b.position === 'short'" [disabled]="b.position === 'long' || (!canSell(b) && b.position === 'flat')" (click)="b.position === 'short' ? closeAllPositions() : sell(b, lev)" [title]="b.position === 'short' ? 'Закрыть позицию' : leverageTitle(lev)">{{ lev }}x</button>
-            }
-          </div>
-
-          <div class="ml-main-buttons">
-            <button type="button" class="ml-big ml-big-sell" [class.ml-big-close]="b.position === 'short'" [class.ml-big-open-pos]="b.position !== 'flat'" [class.ml-btn-flash]="!!b.sellBtnFlash" [disabled]="b.position === 'long' ? true : (!canSell(b) && b.position === 'flat')" (click)="b.position === 'short' ? closeAllPositions() : sell(b)" [title]="b.position === 'short' ? 'Закрыть позицию' : ('Продать: базовый вход ' + (depositFraction * 100 | number:'1.0-0') + '% депозита')">
-              <span class="ml-big-main">{{ b.position === 'short' ? 'Закрыть' : 'Продать' }}</span>
-              <span class="ml-big-sub" [class.finres-bright-pos]="b.position === 'short' && (unrealizedPnl(b) ?? 0) > 0" [class.finres-bright-neg]="b.position === 'short' && (unrealizedPnl(b) ?? 0) < 0" [class.finres-bright-zero]="b.position === 'short' && (unrealizedPnl(b) ?? 0) === 0">{{ b.position === 'short' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position === 'long' ? positionHoldingText(b) : 'рычаг') }}</span>
-            </button>
-            <button type="button" class="ml-big ml-big-buy" [class.ml-big-close]="b.position === 'long'" [class.ml-big-open-pos]="b.position !== 'flat'" [class.ml-btn-flash]="!!b.buyBtnFlash" [disabled]="b.position === 'short' ? true : (!canBuy(b) && b.position === 'flat')" (click)="b.position === 'long' ? closeAllPositions() : buy(b)" [title]="b.position === 'long' ? 'Закрыть позицию' : ('Купить: базовый вход ' + (depositFraction * 100 | number:'1.0-0') + '% депозита')">
-              <span class="ml-big-main">{{ b.position === 'long' ? 'Закрыть' : 'Купить' }}</span>
-              <span class="ml-big-sub" [class.finres-bright-pos]="b.position === 'long' && (unrealizedPnl(b) ?? 0) > 0" [class.finres-bright-neg]="b.position === 'long' && (unrealizedPnl(b) ?? 0) < 0" [class.finres-bright-zero]="b.position === 'long' && (unrealizedPnl(b) ?? 0) === 0">{{ b.position === 'long' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : (b.position === 'short' ? positionHoldingText(b) : 'рычаг') }}</span>
-            </button>
-          </div>
-
-          <div class="ml-side ml-side-buy">
-            @for (lev of leverageBuyOptions; track lev) {
-              <button type="button" class="ml-lev-btn ml-lev-buy" [class.ml-lev-close]="b.position === 'long'" [disabled]="b.position === 'short' || (!canBuy(b) && b.position === 'flat')" (click)="b.position === 'long' ? closeAllPositions() : buy(b, lev)" [title]="b.position === 'long' ? 'Закрыть позицию' : leverageTitle(lev)">{{ lev }}x</button>
-            }
-          </div>
-          <div class="ml-edge-gap ml-edge-gap-right">
-                        <button type="button" class="ml-close-all" [class.ml-close-all-open]="b.position !== 'flat'" [class.finres-bright-pos-bg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg-bg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) < 0" (click)="closeAllPositions()" [title]="b.position === 'flat' ? 'Закрыть все позиции' : 'Закрыть позицию'">
-              <span class="ml-close-all-text ml-close-all-finres">{{ b.position === 'flat' ? 'X' : (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) }}</span>
-            </button>
-          </div>
-        </div>
-
-        @if (mobileMenuOpen) {
+@if (mobileMenuOpen) {
           <div class="ml-sheet-backdrop" (click)="mobileMenuOpen = false"></div>
           <div class="ml-menu card">
             <div class="ml-sheet-head">
@@ -203,7 +172,7 @@
                   <button type="button" class="ml-menu-primary" (click)="onStartPauseClick(b)" [disabled]="b.loading">{{ startPauseLabel(b) }}</button>
                   <button type="button" class="ml-menu-btn" (click)="resetBlock(b)" [disabled]="b.loading || !b.started">Сбросить</button>
                 </div>
-                <div class="ml-menu-note">{{ b.started ? (b.playing ? 'Идёт воспроизведение' : 'Пауза') : 'Воспроизведение не начато' }} · {{ b.playIndex }} / {{ b.allCandles.length }} свечей</div>
+                <div class="ml-menu-note">{{ b.started ? (b.playing ? 'Идёт воспроизведение' : 'Пауза') : 'Воспроизведение не начато' }} · {{ blockPlayPos(b) }} / {{ blockPlayTotal(b) }} свечей</div>
               </div>
 
               <div class="ml-menu-section">
@@ -374,8 +343,8 @@
         </label>
         <label class="setup-field">
           <span>Таймфрейм</span>
-          <select [ngModel]="timeframeId" (ngModelChange)="onTimeframeChange($event)">
-            @for (tf of timeframes; track tf.id) { <option [ngValue]="tf.id">{{ tf.tf }}</option> }
+          <select [ngModel]="selectedTfKey" (ngModelChange)="onTfOptionChange($event)">
+            @for (o of tfOptions; track o.key) { <option [ngValue]="o.key">{{ o.label }}</option> }
           </select>
         </label>
 
@@ -541,7 +510,7 @@
             [showToolbarCandleTime]="true"
           >
             <div chartToolbarActions class="trainer-chart-nav">
-              <span class="tca-nav">{{ b.playIndex }} / {{ b.allCandles.length }}</span>
+              <span class="tca-nav">{{ blockPlayPos(b) }} / {{ blockPlayTotal(b) }}</span>
             </div>
           </app-price-chart>
         </div>

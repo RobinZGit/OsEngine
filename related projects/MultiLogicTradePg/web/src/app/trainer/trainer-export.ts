@@ -361,6 +361,13 @@ const SPEEDS=[[20,'Макс'],[50,'0.05с'],[100,'0.1с'],[250,'0.25с'],[500,'0
 const state={
   secId: DATA.defaultSecurityId || (DATA.securities[0]&&DATA.securities[0].id),
   tfId: null,
+  tfKey: null,
+  tfKind: 'real',
+  baseTfId: null,
+  composedTargetSec: 300,
+  composedBaseSec: 60,
+  composedShift: 0,
+  baseVisibleCount: 0,
   speedMs: DATA.defaults.speedMs||1000,
   speedIdx: 0,
   menuOpen: false,
@@ -402,7 +409,55 @@ let widgetDrag = null;
 let suppressWidgetClick = false;
 function secData(){ return DATA.securities.find(s=>String(s.id)===String(state.secId)) || DATA.securities[0] || null; }
 function secName(){ const s=secData(); return s ? (s.name||('Sec '+s.id)) : '—'; }
-function tfLabel(){ const t=tfData(); return t ? (t.tf||('TF '+t.id)) : '—'; }
+function tfOptionsForSec(sec){
+  const tfs = sec && Array.isArray(sec.timeframes) ? sec.timeframes.slice().sort((a,b)=>a.sec-b.sec) : [];
+  const m1 = tfs.find(t => Number(t.sec)===60 && sec.byTf && sec.byTf[String(t.id)] && (sec.byTf[String(t.id)].candles||[]).length>0);
+  const out=[];
+  for(const tf of tfs){
+    out.push({ kind:'real', key:'real:'+tf.id, tfId:tf.id, sec:Number(tf.sec||0), label:String(tf.tf||('TF '+tf.id)) });
+    if(m1 && Number(tf.sec) > 60 && Number(tf.sec) % 60 === 0){
+      const ratio=Math.max(1, Math.round(Number(tf.sec||60)/60));
+      const maxShifts = Math.min(ratio, 120); // >120 фаз (D1+) подвешивают UI; до H2 покрывается полностью
+      for(let shift=0; shift<maxShifts; shift++){
+        out.push({ kind:'composed', key:'cmp:'+tf.id+':m1:'+m1.id+':s'+shift, tfId:tf.id, baseTfId:m1.id, sec:Number(tf.sec||0), baseSec:60, shift, label:String(tf.tf||('TF '+tf.id))+' ('+String(m1.tf||'1m')+') ('+shift+')' });
+      }
+    }
+  }
+  return out;
+}
+function currentTfOption(){
+  const sec=secData(); const opts=tfOptionsForSec(sec);
+  const key = state.tfKey || ('real:'+state.tfId);
+  return opts.find(o=>o.key===key) || opts.find(o=>o.kind==='real' && String(o.tfId)===String(state.tfId)) || opts[0] || null;
+}
+function tfLabel(){ const o=currentTfOption(); if(o) return o.label; const t=tfData(); return t ? (t.tf||('TF '+t.id)) : '—'; }
+function isComposedMode(){ return !!(state.tfKind==='composed' && state.baseTfId); }
+function composedBaseCandles(){ const sec=secData(); if(!sec||!state.baseTfId) return []; const t=sec.byTf[String(state.baseTfId)]; return t&&Array.isArray(t.candles)?t.candles:[]; }
+function aggregateExportCandles(base, targetSec, baseSec, shift){
+  if(!Array.isArray(base) || !base.length) return [];
+  const ratio=Math.max(1, Math.round((+targetSec||60)/Math.max(1,(+baseSec||60))));
+  const bucketMs=(+targetSec||60)*1000;
+  const shiftNorm=(( (Math.floor(+shift||0)) % ratio) + ratio) % ratio;
+  const shiftMs=shiftNorm * Math.max(1,(+baseSec||60)) * 1000;
+  const out=[]; let cur=null; let curBucket=null; let count=0;
+  for(const c of base){
+    const ms=dtMs(c[0]); if(!Number.isFinite(ms)) continue;
+    const shifted = ms - shiftMs;
+    const bucket=Math.floor(shifted/bucketMs)*bucketMs;
+    if(!cur || bucket!==curBucket || count>=ratio){
+      cur=[c[0], +c[1], +c[2], +c[3], +c[4], Math.max(0,+c[5]||0)];
+      out.push(cur); curBucket=bucket; count=1;
+    } else {
+      if(+c[2] > cur[2]) cur[2]=+c[2];
+      if(+c[3] < cur[3]) cur[3]=+c[3];
+      cur[4]=+c[4];
+      cur[5]=(cur[5]||0)+Math.max(0,+c[5]||0);
+      cur[0]=c[0];
+      count++;
+    }
+  }
+  return out;
+}
 function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number.isFinite(f)||f<=0) return 0.1; return Math.min(1,f); }
 /**
  * Order sizing semantics (agreed 2026-12):
@@ -432,7 +487,21 @@ function canTradeNow(){
   return state.started && !state.finished;
 }
 function tfData(){ const sec=secData(); return sec ? (sec.byTf[String(state.tfId)] || null) : null; }
-function candles(){ const t=tfData(); return t?t.candles:[]; }
+function candles(){
+  if(isComposedMode()){
+    const base=composedBaseCandles();
+    const n=Math.max(0, Math.min(base.length, +state.baseVisibleCount||0));
+    return aggregateExportCandles(base.slice(0,n), state.composedTargetSec||300, state.composedBaseSec||60, state.composedShift||0);
+  }
+  const t=tfData(); return t?t.candles:[];
+}
+function allCandlesForMode(){
+  if(isComposedMode()){
+    return aggregateExportCandles(composedBaseCandles(), state.composedTargetSec||300, state.composedBaseSec||60, state.composedShift||0);
+  }
+  const t=tfData(); return t?(t.candles||[]):[];
+}
+function totalBaseCount(){ return isComposedMode() ? composedBaseCandles().length : ((tfData()&&tfData().candles?tfData().candles.length:0)); }
 function curC(){ const c=candles(); return c[state.visibleCount-1]||null; }
 function curPrice(){ const c=curC(); return c?+c[4]:null; }
 function battleTfInterval(tfSec){
@@ -1402,9 +1471,9 @@ function syncPickers(){
   }
   if(tp){
     const sec=secData();
-    const tfs = sec && Array.isArray(sec.timeframes) ? sec.timeframes.slice().sort((a,b)=>a.sec-b.sec) : [];
+    const opts = tfOptionsForSec(sec);
     tp.classList.toggle('open', !!state.tfPickerOpen);
-    tp.innerHTML = tfs.length ? tfs.map(tf => '<button type="button" class="'+(String(tf.id)===String(state.tfId)?'active':'')+'" onclick="changeTf('+tf.id+')">'+esc(tf.tf||('TF '+tf.id))+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет таймфреймов</div>';
+    tp.innerHTML = opts.length ? opts.map(o => '<button type="button" class="'+(String(o.key)===String(state.tfKey)?'active':'')+'" onclick="changeTf(&quot;'+o.key+'&quot;)">'+esc(o.label)+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет таймфреймов</div>';
     positionPicker(tp, document.getElementById('widgetTf'));
   }
 }
@@ -1528,13 +1597,29 @@ function onChartPointerMove(e){
   if(whole !== 0){
     const delta = -whole; // drag right => назад, drag left => вперёд
     chartScrub.lastX += whole * pxPerBar;
-    const t=tfData(); const max = t ? t.candles.length : 0;
-    const next = Math.max(0, Math.min(max, state.visibleCount + delta));
-    if(next !== state.visibleCount){
-      state.visibleCount = next;
-      const c=t?t.candles:[];
-      if(state.position!=='flat' && c[state.visibleCount-1]) maybeAutoCloseBySignal(c[state.visibleCount-1]);
-      render();
+    if(isComposedMode()){
+      const base=composedBaseCandles();
+      const ratio=Math.max(1, Math.round((state.composedTargetSec||300)/Math.max(1,(state.composedBaseSec||60))));
+      const deltaBase = Math.trunc(delta * ratio) || (delta>0?1:-1);
+      const nextBase = Math.max(0, Math.min(base.length, (state.baseVisibleCount||0) + deltaBase));
+      if(nextBase !== state.baseVisibleCount){
+        state.baseVisibleCount = nextBase;
+        const agg=candles(); state.visibleCount=agg.length; state.playIndex=state.visibleCount;
+        maybeExecutePending(); maybeAutoCloseBySignal();
+        if(state.baseVisibleCount>=base.length){ state.finished=true; state.playing=false; stopTimer(); }
+        else if(state.finished){ state.finished=false; }
+        render();
+      }
+    } else {
+      const t=tfData(); const max = t ? (t.candles||[]).length : 0;
+      const next = Math.max(0, Math.min(max, state.visibleCount + delta));
+      if(next !== state.visibleCount){
+        state.visibleCount = next;
+        state.playIndex = state.visibleCount;
+        const c=t?t.candles:[];
+        if(state.position!=='flat' && c[state.visibleCount-1]) maybeAutoCloseBySignal(c[state.visibleCount-1]);
+        render();
+      }
     }
   }
 }
@@ -1572,18 +1657,41 @@ function applySecurity(resetTf){
   const sec=secData(); if(!sec) return;
   state.secId=sec.id;
   if(resetTf || !sec.byTf[String(state.tfId)]) state.tfId = sec.defaultTfId || (sec.timeframes[0]&&sec.timeframes[0].id);
-  const subTitle=document.getElementById('subTitle'); if(subTitle) subTitle.textContent = sec.name + ' · ' + (sec.exchangeName||'') + ' · экспорт ' + DATA.exportedAt.slice(0,19).replace('T',' ');
+  const opts=tfOptionsForSec(sec);
+  let opt = opts.find(o=>o.key===state.tfKey);
+  if(!opt || resetTf) opt = opts.find(o=>o.kind==='real' && String(o.tfId)===String(state.tfId)) || opts[0] || null;
+  if(opt){
+    state.tfKey = opt.key;
+    state.tfKind = opt.kind;
+    state.tfId = opt.tfId;
+    state.baseTfId = opt.kind==='composed' ? opt.baseTfId : null;
+    state.composedTargetSec = opt.sec || 300;
+    state.composedBaseSec = opt.baseSec || 60;
+    state.composedShift = opt.kind === 'composed' ? (+opt.shift || 0) : 0;
+  }
+  const subTitle=document.getElementById('subTitle'); if(subTitle) subTitle.textContent = sec.name + ' - ' + (sec.exchangeName||'');
   syncPickers();
   resetForTf();
 }
 
 function resetForTf(){
   stopTimer();
-  const c=candles();
-  const warmupRaw=Math.min(200, Math.max(20, Math.floor(c.length*0.15)));
-  const warmup=c.length>0 ? Math.min(c.length, warmupRaw) : 0;
-  state.playIndex=warmup;
-  state.visibleCount=state.playIndex;
+  if(isComposedMode()){
+    const base=composedBaseCandles();
+    const ratio=Math.max(1, Math.round((state.composedTargetSec||300)/Math.max(1,(state.composedBaseSec||60))));
+    const warmupBase = Math.min(Math.max(ratio*20, Math.floor(base.length*0.15)), Math.max(1, base.length));
+    state.baseVisibleCount = warmupBase;
+    const agg = candles();
+    state.visibleCount = agg.length;
+    state.playIndex = state.visibleCount;
+  } else {
+    const c=allCandlesForMode();
+    const warmupRaw=Math.min(200, Math.max(20, Math.floor(c.length*0.15)));
+    const warmup=c.length>0 ? Math.min(c.length, warmupRaw) : 0;
+    state.playIndex=warmup;
+    state.visibleCount=state.playIndex;
+    state.baseVisibleCount=0;
+  }
   state.playing=false; state.started=false; state.finished=false;
   state.playbackStartDt=null;
   state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
@@ -1594,17 +1702,25 @@ function resetForTf(){
 }
 
 function changeSec(secId){ if(+secId===+state.secId) return; state.secId=+secId; closePickers(); applySecurity(true); }
-function changeTf(tfId){
-  if(+tfId===+state.tfId) return;
-  state.tfId=+tfId;
+function changeTf(tfKey){
+  const key = String(tfKey);
+  if(key===String(state.tfKey)) return;
+  const sec=secData(); const opts=tfOptionsForSec(sec);
+  const opt = opts.find(o=>o.key===key) || opts.find(o=>o.kind==='real' && String(o.tfId)===key);
+  if(!opt) return;
+  state.tfKey = opt.key; state.tfKind = opt.kind; state.tfId = opt.tfId;
+  state.baseTfId = opt.kind==='composed' ? opt.baseTfId : null;
+  state.composedTargetSec = opt.sec || 300; state.composedBaseSec = opt.baseSec || 60;
+  state.composedShift = opt.kind === 'composed' ? (+opt.shift || 0) : 0;
   closePickers();
   if(state.battleMode){
     stopTimer();
     state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
     state.trades=[]; state.totalPnlMoney=0; state.lastPnlMoney=null; state.lastPnlPct=null; state.pending=null; state.markers=[];
     state.finished=false; state.playing=false; state.started=false;
-    const t=tfData(); if(t){ t.candles=[]; } state.visibleCount=0; state.playIndex=0;
+    const t=tfData(); if(t){ t.candles=[]; } state.visibleCount=0; state.playIndex=0; state.baseVisibleCount=0;
     syncPickers(); render();
+    if(isComposedMode()){ battleSetStatus('Составной TF (M5 из M1) в боевом режиме использует симуляцию на загруженных свечах.', false); return; }
     loadBattleCandles(true).catch(e=>{ console.error(e); battleSetStatus('Ошибка загрузки свечей T-Bank: '+((e&&e.message)||e), true); });
     return;
   }
@@ -1672,9 +1788,23 @@ function closeAllPositions(){
 
 function tick(){
   if(!state.playing) return;
-  const c=candles();
+  if(isComposedMode()){
+    const base=composedBaseCandles();
+    if(state.baseVisibleCount>=base.length){ state.playing=false; state.finished=true; stopTimer(); render(); return; }
+    state.baseVisibleCount++;
+    const agg=candles();
+    state.visibleCount = agg.length;
+    state.playIndex = state.visibleCount;
+    maybeExecutePending();
+    maybeAutoCloseBySignal();
+    if(state.baseVisibleCount>=base.length){ state.playing=false; state.finished=true; stopTimer(); }
+    render();
+    return;
+  }
+  const c=allCandlesForMode();
   if(state.visibleCount>=c.length){ state.playing=false; state.finished=true; stopTimer(); render(); return; }
   state.visibleCount++;
+  state.playIndex = state.visibleCount;
   maybeExecutePending();
   maybeAutoCloseBySignal();
   if(state.visibleCount>=c.length){ state.playing=false; state.finished=true; stopTimer(); }
@@ -1985,7 +2115,7 @@ function render(){
     if(git) parts.push('git '+git);
     menuBuild.textContent = parts.length ? ('\u0421\u0431\u043e\u0440\u043a\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430: ' + parts.join(' \u00b7 ')) : '\u0421\u0431\u043e\u0440\u043a\u0430 \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0430: \u2014';
   }
-  const cCount=document.getElementById('cCount'); if(cCount) cCount.textContent=state.visibleCount+'/'+c.length;
+  const cCount=document.getElementById('cCount'); if(cCount) cCount.textContent=state.visibleCount+'/'+allCandlesForMode().length;
   updateCandleTimeBadge();
   renderLeverageButtons();
   syncPickers();
@@ -1999,7 +2129,7 @@ function drawChart(){
   const H=Math.max(260, Math.floor(wrap.clientHeight-2));
   if(canvas.width!==W*dpr||canvas.height!==H*dpr){ canvas.width=W*dpr; canvas.height=H*dpr; canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
   const ctx=canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  const t=tfData(); const all=t?t.candles:[]; const n=state.visibleCount;
+  const all=allCandlesForMode(); const n=state.visibleCount;
   ctx.clearRect(0,0,W,H); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
   if(!all.length||n<=0){ ctx.fillStyle='#64748b'; ctx.fillText('Нет данных',20,30); return; }
   const windowSize=140;

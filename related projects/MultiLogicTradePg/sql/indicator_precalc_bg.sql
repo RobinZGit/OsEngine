@@ -317,7 +317,7 @@ BEGIN
         LOOP
             -- Таймфреймы: старшие к младшим.
             FOR v_tf IN
-                SELECT tf.id AS timeframe_id, COALESCE(NULLIF(btrim(tf.code),''), NULLIF(btrim(tf.name),''), 'tf#'||tf.id::text) AS tf_name
+                SELECT tf.id AS timeframe_id, COALESCE(NULLIF(btrim(tf.tf),''), NULLIF(btrim(tf.full_name),''), 'tf#'||tf.id::text) AS tf_name
                 FROM timeframes tf
                 WHERE COALESCE(tf.is_active, TRUE)
                   AND tf.id IN (21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,4,1)

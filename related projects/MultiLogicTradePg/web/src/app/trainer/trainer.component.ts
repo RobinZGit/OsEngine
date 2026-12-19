@@ -64,6 +64,10 @@ type IndicatorCode =
 
 type WidgetKey = 'total' | 'annual' | 'paper' | 'tf' | 'current' | 'final';
 
+type TfOption =
+  | { kind: 'real'; key: string; id: number; sec: number; label: string }
+  | { kind: 'composed'; key: string; targetId: number; targetSec: number; targetLabel: string; baseId: number; baseSec: number; baseLabel: string; shift: number; label: string };
+
 interface IndicatorDef {
   code: IndicatorCode;
   name: string;
@@ -122,8 +126,13 @@ interface TrainerBlock {
   reversed?: boolean;
   securityId: number | null;
   securityName: string;
+  /** Свечи выбранного ТФ (для обычного режима) или агрегированные из M1 (для composed). */
   allCandles: PriceCandle[];
   visibleCandles: PriceCandle[];
+  /** Базовые M1 свечи для composed-режима; пусто для обычного режима. */
+  baseAllCandles: PriceCandle[];
+  /** Настройка composed-режима (M5 из M1 и т.п.), иначе null. */
+  composed: { targetSec: number; baseSec: number; targetLabel: string; baseLabel: string; shift: number } | null;
   playIndex: number;
   playing: boolean;
   started: boolean;
@@ -175,6 +184,8 @@ function createBlock(securityId: number | null, securityName: string): TrainerBl
     securityName,
     allCandles: [],
     visibleCandles: [],
+    baseAllCandles: [],
+    composed: null,
     playIndex: 0,
     playing: false,
     started: false,
@@ -243,6 +254,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
   exchanges: ExchangeRow[] = [];
   securities: SecurityRow[] = [];
   timeframes: TimeframeRow[] = [];
+  tfOptions: TfOption[] = [];
   securityPickerOpen = false;
   securityUsageById: Record<number, number> = {};
   private securityMaxUsage = 0;
@@ -251,6 +263,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
   securityKind: 'stock' | 'futures' | 'other' = 'stock';
   addSecurityId: number | null = null;
   timeframeId: number | null = null;
+  /** Выбранная опция таймфрейма (real или собранный из M1). */
+  selectedTfKey: string = '';
 
   readonly securityKindOptions: Array<{ value: 'stock' | 'futures' | 'other'; label: string }> = [
     { value: 'stock', label: 'Акции' },
@@ -471,6 +485,99 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return !!this.activeBlock?.reversed;
   }
 
+  get selectedTfOption(): TfOption | null {
+    return this.tfOptions.find((o) => o.key === this.selectedTfKey) ?? null;
+  }
+
+  get selectedTfLabel(): string {
+    const o = this.selectedTfOption;
+    if (o) return o.label;
+    return this.timeframeLabel(this.timeframeId);
+  }
+
+  get activePlaybackTfSec(): number {
+    const o = this.selectedTfOption;
+    if (o?.kind === 'composed') return o.baseSec;
+    return this.timeframes.find((t) => t.id === this.timeframeId)?.sec ?? 300;
+  }
+
+  get activeDisplayTfSec(): number {
+    const o = this.selectedTfOption;
+    if (o?.kind === 'composed') return o.targetSec;
+    return this.timeframes.find((t) => t.id === this.timeframeId)?.sec ?? 300;
+  }
+
+  blockPlayPos(b: TrainerBlock): number {
+    if (b.composed && b.baseAllCandles.length > 0) return b.visibleCandles.length;
+    return b.playIndex;
+  }
+  blockPlayTotal(b: TrainerBlock): number {
+    if (b.composed && b.baseAllCandles.length > 0) {
+      // total possible aggregated candles from all base bars
+      return this.aggregateBaseCandles(b.baseAllCandles, b.composed.targetSec, b.composed.baseSec, b.composed.shift ?? 0).length;
+    }
+    return b.allCandles.length;
+  }
+  isComposedBlock(b: TrainerBlock | null | undefined): boolean {
+    return !!b?.composed && (b.baseAllCandles?.length ?? 0) > 0;
+  }
+
+  isComposedTfOption(o: TfOption): boolean { return o.kind === 'composed'; }
+
+  private rebuildTfOptions(): void {
+    const tfs = (this.timeframes ?? []).slice().sort((a, b) => a.sec - b.sec);
+    const m1 = tfs.find((t) => t.sec === 60);
+    const out: TfOption[] = [];
+    for (const tf of tfs) {
+      out.push({ kind: 'real', key: `real:${tf.id}`, id: tf.id, sec: tf.sec, label: tf.tf });
+      // Собранные ТФ: только из M1, только кратные M1. Варианты со сдвигом (фаза) 0..ratio-1.
+      // Ограничение: не более 60 вариантов на ТФ (иначе D1/W1/MN/Y дают тысячи option и подвешивают UI).
+      if (m1 && tf.sec > 60 && tf.sec % 60 === 0) {
+        const ratio = Math.max(1, Math.round(tf.sec / 60));
+        const maxShifts = Math.min(ratio, 60);
+        for (let shift = 0; shift < maxShifts; shift++) {
+          out.push({
+            kind: 'composed',
+            key: `cmp:${tf.id}:m1:${m1.id}:s${shift}`,
+            targetId: tf.id,
+            targetSec: tf.sec,
+            targetLabel: tf.tf,
+            baseId: m1.id,
+            baseSec: 60,
+            baseLabel: m1.tf,
+            shift,
+            label: `${tf.tf} (${m1.tf}) (${shift})`,
+          });
+        }
+      }
+    }
+    this.tfOptions = out;
+  }
+
+  private syncSelectedTfKey(): void {
+    if (this.selectedTfKey && this.tfOptions.some((o) => o.key === this.selectedTfKey)) return;
+    const tf5 = this.timeframes.find((t) => t.sec === 300);
+    const defId = tf5?.id ?? this.timeframes.find((t) => t.is_active)?.id ?? this.timeframes[0]?.id ?? null;
+    this.timeframeId = defId;
+    this.selectedTfKey = defId != null ? `real:${defId}` : (this.tfOptions[0]?.key ?? '');
+  }
+
+  onTfOptionChange(key: string): void {
+    if (!key || key === this.selectedTfKey) return;
+    this.selectedTfKey = key;
+    const opt = this.selectedTfOption;
+    this.timeframeId = opt ? (opt.kind === 'real' ? opt.id : opt.targetId) : this.timeframeId;
+    for (const b of this.blocks) {
+      void this.startBlock(b);
+    }
+    this.cdr.markForCheck();
+  }
+
+  selectMobileTfOption(key: string): void {
+    this.mobileTfPickerOpen = false;
+    this.onTfOptionChange(key);
+  }
+
   get activeCandleTimeLabel(): string {
     const b = this.activeBlock;
     const dt = b ? this.currentDt(b) : null;
@@ -679,8 +786,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
         this.exchanges = exchanges ?? [];
         this.timeframes = (timeframes ?? []).slice().sort((a, b) => a.sec - b.sec);
         this.exchangeId = this.exchanges.find((e: any) => e.is_active)?.id ?? this.exchanges[0]?.id ?? null;
-        const tf5 = this.timeframes.find((t) => t.sec === 300);
-        this.timeframeId = tf5?.id ?? this.timeframes.find((t) => t.is_active)?.id ?? this.timeframes[0]?.id ?? null;
+        this.rebuildTfOptions();
+        this.syncSelectedTfKey();
         if (this.exchangeId != null) this.loadSecurities(this.exchangeId);
         this.cdr.markForCheck();
       },
@@ -785,13 +892,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (this.exchangeId != null) this.loadSecurities(this.exchangeId);
   }
 
+  // Совместимость (не используется напрямую после добавления composed TF).
   onTimeframeChange(tfId: number | null): void {
-    if (tfId === this.timeframeId) return;
-    this.timeframeId = tfId;
-    for (const b of this.blocks) {
-      void this.startBlock(b);
-    }
-    this.cdr.markForCheck();
+    if (tfId == null) return;
+    this.onTfOptionChange(`real:${tfId}`);
   }
 
 
@@ -909,6 +1013,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
     b.playIndex = 0;
     b.visibleCandles = [];
     b.allCandles = [];
+    b.baseAllCandles = [];
+    b.composed = null;
     b.playbackStartDt = null;
     b.trades = [];
     b.totalPnl = 0;
@@ -936,25 +1042,23 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
 
     try {
-      this.setDataLoading(`Загрузка свечей: ${b.securityName}`, 15);
-      const tfSec = this.timeframes.find(t => t.id === this.timeframeId)?.sec ?? 300;
-      const desiredCandles = Math.max(260, Math.round((1200 * 300) / Math.max(1, tfSec)));
-      let candles = await this.loadHistory(b.securityId, this.timeframeId, b);
-      if (seq !== b.loadSeq) return;
-      if (candles.length < desiredCandles) {
-        this.setDataLoading(`Загрузка цен: ${b.securityName}`, 45);
-        candles = await this.autoLoadPrices(b.securityId, this.timeframeId, b, desiredCandles, seq);
+      const opt = this.selectedTfOption;
+      if (opt?.kind === 'composed') {
+        await this.startComposedBlock(b, opt, seq);
+      } else {
+        await this.startRegularBlock(b, seq);
       }
       if (seq !== b.loadSeq) return;
-      if (candles.length === 0) {
-        throw new Error('Нет исторических свечей по выбранному инструменту и таймфрейму. Проверьте, что данные загружены на вкладке «Данные».');
+      if (b.visibleCandles.length === 0 && b.allCandles.length === 0) {
+        throw new Error('Нет доступных свечей по выбранному инструменту и таймфрейму. Проверьте, что данные загружены по кнопке «Цены».');
       }
       this.setDataLoading(`Подготовка графика: ${b.securityName}`, 85);
-      b.allCandles = candles;
-      const warmup = Math.min(200, Math.max(20, Math.floor(candles.length * 0.15)));
-      b.playIndex = warmup;
-      b.visibleCandles = candles.slice(0, b.playIndex);
-      b.playbackStartDt = b.visibleCandles[b.visibleCandles.length - 1]?.dt ?? candles[0]?.dt ?? null;
+      if (opt?.kind !== 'composed') {
+        const warmup = Math.min(200, Math.max(20, Math.floor(b.allCandles.length * 0.15)));
+        b.playIndex = Math.min(warmup, b.allCandles.length);
+        b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+      }
+      b.playbackStartDt = b.visibleCandles[b.visibleCandles.length - 1]?.dt ?? b.allCandles[0]?.dt ?? null;
       b.playing = false;
       b.hasPlayed = false;
       this.rebuildIndicators(b);
@@ -974,6 +1078,80 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
   }
 
+  private async startRegularBlock(b: TrainerBlock, seq: number): Promise<void> {
+    this.setDataLoading(`Загрузка свечей: ${b.securityName}`, 15);
+    const tfSec = this.timeframes.find(t => t.id === this.timeframeId)?.sec ?? 300;
+    const desiredCandles = Math.max(260, Math.round((1200 * 300) / Math.max(1, tfSec)));
+    let candles = await this.loadHistory(b.securityId!, this.timeframeId!, b);
+    if (seq !== b.loadSeq) return;
+    if (candles.length < desiredCandles) {
+      this.setDataLoading(`Загрузка цен: ${b.securityName}`, 45);
+      candles = await this.autoLoadPrices(b.securityId!, this.timeframeId!, b, desiredCandles, seq);
+    }
+    if (seq !== b.loadSeq) return;
+    b.allCandles = candles;
+    b.visibleCandles = [];
+    b.composed = null;
+  }
+
+  private async startComposedBlock(b: TrainerBlock, opt: Extract<TfOption, { kind: 'composed' }>, seq: number): Promise<void> {
+    b.composed = { targetSec: opt.targetSec, baseSec: opt.baseSec, targetLabel: opt.targetLabel, baseLabel: opt.baseLabel, shift: opt.shift ?? 0 };
+    this.setDataLoading(`Загрузка M1 свечей: ${b.securityName}`, 15);
+    // Только период, где M1 уже загружен сейчас (без доп. скачивания цен).
+    const base = await this.loadHistory(b.securityId!, opt.baseId, b);
+    if (seq !== b.loadSeq) return;
+    b.baseAllCandles = base;
+    // Старт: середина истории. Последняя отображаемая свеча будет неполной (формируется из M1),
+    // поэтому пользователь сразу видит "нарастающую" свечу. Сдвиг (фаза) учитывается.
+    const ratio = Math.max(1, Math.round(opt.targetSec / Math.max(1, opt.baseSec)));
+    const shift = ((opt.shift ?? 0) % ratio + ratio) % ratio;
+    const warmupBase = Math.min(Math.max(ratio * 20, Math.floor(base.length * 0.15)), Math.max(1, base.length));
+    b.playIndex = warmupBase; // в composed режиме playIndex = количество базовых (M1) свечей
+    b.visibleCandles = this.aggregateBaseCandles(base.slice(0, b.playIndex), opt.targetSec, opt.baseSec, shift);
+    b.allCandles = this.aggregateBaseCandles(base, opt.targetSec, opt.baseSec, shift); // для инфо/совместимости
+  }
+
+  /** Собирает свечи старшего ТФ из базовых (обычно M1). Последняя свеча может быть неполной. shift=смещение фазы (0..ratio-1). */
+  private aggregateBaseCandles(base: PriceCandle[], targetSec: number, baseSec: number, shift = 0): PriceCandle[] {
+    if (!base.length) return [];
+    const ratio = Math.max(1, Math.round(targetSec / Math.max(1, baseSec)));
+    const bucketMs = targetSec * 1000;
+    const shiftNorm = ((Math.floor(shift) % ratio) + ratio) % ratio;
+    const shiftMs = shiftNorm * Math.max(1, baseSec) * 1000;
+    const out: PriceCandle[] = [];
+    let cur: PriceCandle | null = null;
+    let curBucket: number | null = null;
+    let count = 0;
+    for (const c of base) {
+      const ms = dtToMs(c.dt);
+      if (!Number.isFinite(ms)) continue;
+      const shifted = ms - shiftMs;
+      const bucket = Math.floor(shifted / bucketMs) * bucketMs;
+      if (!cur || bucket !== curBucket || count >= ratio) {
+        cur = {
+          dt: c.dt,
+          open_price: c.open_price,
+          high_price: c.high_price,
+          low_price: c.low_price,
+          close_price: c.close_price,
+          volume: c.volume ?? 0,
+          contract_prefix: c.contract_prefix,
+          group_prefix: c.group_prefix,
+        };
+        out.push(cur);
+        curBucket = bucket;
+        count = 1;
+      } else {
+        if (c.high_price > cur.high_price) cur.high_price = c.high_price;
+        if (c.low_price < cur.low_price) cur.low_price = c.low_price;
+        cur.close_price = c.close_price;
+        cur.volume = (cur.volume ?? 0) + (c.volume ?? 0);
+        cur.dt = c.dt; // последняя M1 внутри bucket — видно прогресс формирования свечи
+        count++;
+      }
+    }
+    return out;
+  }
   private async autoLoadPrices(securityId: number, timeframeId: number, b: TrainerBlock, desiredMin = 1, seq?: number): Promise<PriceCandle[]> {
     const tfSec = this.timeframes.find(t => t.id === timeframeId)?.sec ?? 300;
     // Для 1m/M5/... годовой диапазон даёт сотни тысяч свечей и зависание загрузки.
@@ -1053,24 +1231,48 @@ export class TrainerComponent implements OnInit, OnDestroy {
     else this.stopBlockTimer(b);
   }
 
+  private syncBlockVisible(b: TrainerBlock): void {
+    if (b.composed && b.baseAllCandles.length > 0) {
+      b.visibleCandles = this.aggregateBaseCandles(
+        b.baseAllCandles.slice(0, Math.max(0, b.playIndex)),
+        b.composed.targetSec,
+        b.composed.baseSec,
+        b.composed.shift ?? 0,
+      );
+    } else {
+      b.visibleCandles = b.allCandles.slice(0, Math.max(0, b.playIndex));
+    }
+  }
+
   onReplaySeek(b: TrainerBlock, idx: number): void {
-    b.playIndex = Math.max(0, Math.min(Number(idx) || 0, b.allCandles.length));
-    b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+    const total = (b.composed && b.baseAllCandles.length > 0) ? b.baseAllCandles.length : b.allCandles.length;
+    b.playIndex = Math.max(0, Math.min(Number(idx) || 0, total));
+    this.syncBlockVisible(b);
     this.rebuildIndicators(b);
     this.cdr.markForCheck();
   }
 
   onChartScrub(b: TrainerBlock, deltaBars: number): void {
-    if (!b.started || b.allCandles.length === 0 || !Number.isFinite(deltaBars) || deltaBars === 0) return;
-    const next = Math.max(0, Math.min(b.allCandles.length, b.playIndex + deltaBars));
+    if (!b.started || !Number.isFinite(deltaBars) || deltaBars === 0) return;
+    if (this.battleMode) return; // в бою позиция привязана к live-свечам
+    // Ручная перемотка: ставим на паузу, иначе followLast сразу возвращает вид в конец.
+    if (b.playing) this.stopPlayback(b);
+    const composed = !!b.composed && b.baseAllCandles.length > 0;
+    const total = composed ? b.baseAllCandles.length : b.allCandles.length;
+    if (total === 0) return;
+    // deltaBars приходит в "отображаемых" барах; в composed-режиме переводим в базовые (M1).
+    const ratio = composed ? Math.max(1, Math.round(b.composed!.targetSec / Math.max(1, b.composed!.baseSec))) : 1;
+    const deltaBase = Math.trunc(deltaBars * ratio);
+    const step = deltaBase !== 0 ? deltaBase : (deltaBars > 0 ? 1 : -1);
+    const next = Math.max(0, Math.min(total, b.playIndex + step));
     if (next === b.playIndex) return;
     b.playIndex = next;
-    b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+    this.syncBlockVisible(b);
     this.rebuildIndicators(b);
     this.tryExecutePendingOrder(b);
     this.maybeAutoCloseBySignal(b);
     this.maybeAutoTradeByLogicSignals(b);
-    if (b.playIndex >= b.allCandles.length) {
+    if (b.playIndex >= total) {
       b.finished = true;
       this.stopPlayback(b);
       this.flushPendingOrder(b);
@@ -1126,15 +1328,26 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   private tick(b: TrainerBlock): void {
     if (!b.playing) return;
-    if (b.playIndex < b.allCandles.length) {
+    const composed = !!b.composed && b.baseAllCandles.length > 0;
+    const total = composed ? b.baseAllCandles.length : b.allCandles.length;
+    if (b.playIndex < total) {
       b.playIndex++;
-      b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+      if (composed) {
+        b.visibleCandles = this.aggregateBaseCandles(
+          b.baseAllCandles.slice(0, b.playIndex),
+          b.composed!.targetSec,
+          b.composed!.baseSec,
+          b.composed!.shift ?? 0,
+        );
+      } else {
+        b.visibleCandles = b.allCandles.slice(0, b.playIndex);
+      }
       this.rebuildIndicators(b);
     }
     this.tryExecutePendingOrder(b);
     this.maybeAutoCloseBySignal(b);
     this.maybeAutoTradeByLogicSignals(b);
-    if (b.playIndex >= b.allCandles.length) {
+    if (b.playIndex >= total) {
       b.finished = true;
       this.stopPlayback(b);
       this.flushPendingOrder(b);
@@ -1391,7 +1604,22 @@ export class TrainerComponent implements OnInit, OnDestroy {
               const p = res?.prices?.find((x) => x.security_id === b.securityId);
               const price = Number(p?.price);
               if (!Number.isFinite(price) || price <= 0) return;
-              this.applyLivePrice(b, price);
+              const composed = !!b.composed && b.baseAllCandles.length > 0;
+              if (composed) {
+                const lastBase = b.baseAllCandles[b.baseAllCandles.length - 1];
+                if (lastBase) lastBase.close_price = price;
+                b.playIndex = b.baseAllCandles.length;
+                this.syncBlockVisible(b);
+                b.allCandles = this.aggregateBaseCandles(
+                  b.baseAllCandles,
+                  b.composed!.targetSec,
+                  b.composed!.baseSec,
+                  b.composed!.shift ?? 0,
+                );
+                this.rebuildIndicators(b);
+              } else {
+                this.applyLivePrice(b, price);
+              }
               this.cdr.markForCheck();
             }).catch(() => { /* ignore */ })
         );
@@ -1410,39 +1638,81 @@ export class TrainerComponent implements OnInit, OnDestroy {
   }
 
   private async pollLiveCandles(): Promise<void> {
-    if (this.battleLiveBusy || !this.battleMode || !this.timeframeId) return;
+    if (this.battleLiveBusy || !this.battleMode) return;
     this.battleLiveBusy = true;
     try {
       for (const b of this.blocks) {
         if (!b.started || b.securityId == null) continue;
-        try { await firstValueFrom(this.securitiesApi.refreshPrices(b.securityId, this.timeframeId)); } catch { /* ignore */ }
-        const batch = await firstValueFrom(this.securitiesApi.getPrices(b.securityId, this.timeframeId, 100, undefined));
+        const composed = !!b.composed && b.baseAllCandles.length > 0;
+        const pollTfId = composed
+          ? (this.selectedTfOption?.kind === 'composed' ? this.selectedTfOption.baseId : (this.timeframes.find(t => t.sec === b.composed!.baseSec)?.id ?? this.timeframeId))
+          : this.timeframeId;
+        if (pollTfId == null) continue;
+
+        try { await firstValueFrom(this.securitiesApi.refreshPrices(b.securityId, pollTfId)); } catch { /* ignore */ }
+        const batch = await firstValueFrom(this.securitiesApi.getPrices(b.securityId, pollTfId, 200, undefined));
         const asc = (batch ?? []).slice().sort((a, c) => a.dt.localeCompare(c.dt)).map(normalizeCandle);
-        if (asc.length === 0) continue;
-        const last = b.allCandles[b.allCandles.length - 1];
+        if (asc.length === 0 && !composed) continue;
+
         let changed = false;
-        if (!last) {
-          b.allCandles = asc;
-          b.visibleCandles = [...asc];
-          b.playIndex = b.allCandles.length;
-          changed = true;
-        } else {
-          for (const c of asc) {
-            if (c.dt > last.dt) { b.allCandles.push(c); changed = true; }
-            else if (c.dt === last.dt) { b.allCandles[b.allCandles.length - 1] = c; changed = true; }
+        if (composed) {
+          const last = b.baseAllCandles[b.baseAllCandles.length - 1];
+          if (!last) {
+            b.baseAllCandles = asc;
+            changed = asc.length > 0;
+          } else {
+            for (const c of asc) {
+              if (c.dt > last.dt) { b.baseAllCandles.push(c); changed = true; }
+              else if (c.dt === last.dt) { b.baseAllCandles[b.baseAllCandles.length - 1] = c; changed = true; }
+            }
           }
-          b.visibleCandles = b.allCandles.slice(0, b.allCandles.length);
-          b.playIndex = b.allCandles.length;
+          // live-цена обновляет последнюю базовую (M1) свечу, затем пересобираем агрегат
+          try {
+            const lastRes = await firstValueFrom(this.securitiesApi.getLastPrices([b.securityId], false));
+            const lp = lastRes?.prices?.find((x) => x.security_id === b.securityId);
+            const livePrice = Number(lp?.price);
+            if (Number.isFinite(livePrice) && livePrice > 0 && b.baseAllCandles.length > 0) {
+              b.baseAllCandles[b.baseAllCandles.length - 1].close_price = livePrice;
+              changed = true;
+            }
+          } catch { /* ignore */ }
+          if (changed || b.visibleCandles.length === 0) {
+            b.playIndex = b.baseAllCandles.length;
+            this.syncBlockVisible(b);
+            b.allCandles = this.aggregateBaseCandles(
+              b.baseAllCandles,
+              b.composed!.targetSec,
+              b.composed!.baseSec,
+              b.composed!.shift ?? 0,
+            );
+          }
+        } else {
+          if (asc.length === 0) continue;
+          const last = b.allCandles[b.allCandles.length - 1];
+          if (!last) {
+            b.allCandles = asc;
+            b.visibleCandles = [...asc];
+            b.playIndex = b.allCandles.length;
+            changed = true;
+          } else {
+            for (const c of asc) {
+              if (c.dt > last.dt) { b.allCandles.push(c); changed = true; }
+              else if (c.dt === last.dt) { b.allCandles[b.allCandles.length - 1] = c; changed = true; }
+            }
+            b.visibleCandles = b.allCandles.slice(0, b.allCandles.length);
+            b.playIndex = b.allCandles.length;
+          }
+          try {
+            const lastRes = await firstValueFrom(this.securitiesApi.getLastPrices([b.securityId], false));
+            const lp = lastRes?.prices?.find((x) => x.security_id === b.securityId);
+            const livePrice = Number(lp?.price);
+            if (Number.isFinite(livePrice) && livePrice > 0) { this.applyLivePrice(b, livePrice); changed = true; }
+          } catch { /* ignore */ }
         }
-        try {
-          const lastRes = await firstValueFrom(this.securitiesApi.getLastPrices([b.securityId], false));
-          const lp = lastRes?.prices?.find((x) => x.security_id === b.securityId);
-          const livePrice = Number(lp?.price);
-          if (Number.isFinite(livePrice) && livePrice > 0) { this.applyLivePrice(b, livePrice); changed = true; }
-        } catch { /* ignore */ }
+
         if (changed) { this.rebuildIndicators(b); }
         this.maybeAutoCloseBySignal(b);
-    this.maybeAutoTradeByLogicSignals(b);
+        this.maybeAutoTradeByLogicSignals(b);
       }
       this.cdr.markForCheck();
     } finally {

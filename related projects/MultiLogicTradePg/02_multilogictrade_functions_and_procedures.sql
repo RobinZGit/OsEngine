@@ -6290,6 +6290,7 @@ COMMENT ON PROCEDURE logic_apply_indicator_params_from_signals(INTEGER, INTEGER)
 
 
 
+
 -- Р”РёСЃРїРµС‚С‡РµСЂ РјР°СЃСЃРёРІРЅРѕРіРѕ СЂР°СЃС‡С‘С‚Р° РїРѕ РєРѕРґСѓ РёРЅРґРёРєР°С‚РѕСЂР°
 CREATE OR REPLACE FUNCTION calc_indicator_series_array(
     p_indicator_code VARCHAR,
@@ -17035,7 +17036,7 @@ BEGIN
         LOOP
             -- Таймфреймы: старшие к младшим.
             FOR v_tf IN
-                SELECT tf.id AS timeframe_id, COALESCE(NULLIF(btrim(tf.code),''), NULLIF(btrim(tf.name),''), 'tf#'||tf.id::text) AS tf_name
+                SELECT tf.id AS timeframe_id, COALESCE(NULLIF(btrim(tf.tf),''), NULLIF(btrim(tf.full_name),''), 'tf#'||tf.id::text) AS tf_name
                 FROM timeframes tf
                 WHERE COALESCE(tf.is_active, TRUE)
                   AND tf.id IN (21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,4,1)
@@ -26768,6 +26769,7 @@ $$;
 COMMENT ON FUNCTION logic_park_excess_cash(INTEGER) IS
 'Каждая закрытая свеча TF: если equity > порога — BUY на min(кэш, избыток−уже_в_фонде); фонд не продаём; real→T-Bank, fake/без FIGI→sim';
 -- @end logic_cash_fund_park_http
+
 
 
 
