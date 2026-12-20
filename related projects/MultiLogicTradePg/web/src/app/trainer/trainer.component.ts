@@ -1628,6 +1628,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
                 this.rebuildIndicators(b);
               } else {
                 this.applyLivePrice(b, price);
+                this.rebuildIndicators(b);
               }
               this.cdr.markForCheck();
             }).catch(() => { /* ignore */ })
@@ -1651,7 +1652,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.battleLiveBusy = true;
     try {
       for (const b of this.blocks) {
-        if (!b.started || b.securityId == null) continue;
+        // Загрузка блока меняет candles/indicators асинхронно; опрос не должен
+        // смешивать свечи нового ТФ со старыми индикаторами.
+        if (!b.started || b.loading || b.securityId == null) continue;
         const composed = !!b.composed && b.baseAllCandles.length > 0;
         const pollTfId = composed
           ? (this.selectedTfOption?.kind === 'composed' ? this.selectedTfOption.baseId : (this.timeframes.find(t => t.sec === b.composed!.baseSec)?.id ?? this.timeframeId))
@@ -1664,6 +1667,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
         if (asc.length === 0 && !composed) continue;
 
         let changed = false;
+        let candlesResynced = false;
         if (composed) {
           const last = b.baseAllCandles[b.baseAllCandles.length - 1];
           if (!last) {
@@ -1694,6 +1698,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
               b.composed!.baseSec,
               b.composed!.shift ?? 0,
             );
+            candlesResynced = true;
           }
         } else {
           if (asc.length === 0) continue;
@@ -1703,6 +1708,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
             b.visibleCandles = [...asc];
             b.playIndex = b.allCandles.length;
             changed = true;
+            candlesResynced = true;
           } else {
             for (const c of asc) {
               if (c.dt > last.dt) { b.allCandles.push(c); changed = true; }
@@ -1710,6 +1716,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
             }
             b.visibleCandles = b.allCandles.slice(0, b.allCandles.length);
             b.playIndex = b.allCandles.length;
+            candlesResynced = true;
           }
           try {
             const lastRes = await firstValueFrom(this.securitiesApi.getLastPrices([b.securityId], false));
@@ -1719,7 +1726,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
           } catch { /* ignore */ }
         }
 
-        if (changed) { this.rebuildIndicators(b); }
+        if (changed || candlesResynced) { this.rebuildIndicators(b); }
         this.maybeAutoCloseBySignal(b);
         this.maybeAutoTradeByLogicSignals(b);
       }

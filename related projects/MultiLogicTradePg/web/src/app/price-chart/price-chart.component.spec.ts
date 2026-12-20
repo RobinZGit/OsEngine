@@ -148,6 +148,48 @@ describe('PriceChartComponent', () => {
     expect((component as unknown as { priceScaleAnchorsZero(): boolean }).priceScaleAnchorsZero()).toBeTrue();
   });
 
+  it('ignores out-of-range price indicator values when scaling candles', () => {
+    const mk = (dt: string, price: number) => ({
+      dt,
+      open_price: price,
+      high_price: price + 1,
+      low_price: price - 1,
+      close_price: price,
+      volume: 1,
+    });
+    component.viewMode = 'candles';
+    component.candles = [
+      mk('2026-01-01 10:00:00', 100),
+      mk('2026-01-01 10:15:00', 102),
+    ];
+    component.indicatorSeries = [
+      {
+        indicator_code: 'KELTNER',
+        line_code: 'UPPER',
+        line_name: 'Keltner Upper',
+        color: '#2563eb',
+        on_price_scale: true,
+        is_threshold: false,
+        points: [{ dt: '2026-01-01 10:15:00', value: 1_000_000 }],
+      },
+    ];
+    component.ngOnChanges({
+      indicatorSeries: {
+        currentValue: component.indicatorSeries,
+        previousValue: [],
+        firstChange: true,
+        isFirstChange: () => true,
+      },
+    });
+
+    const bounds = (component as unknown as {
+      priceScaleBounds(visible: typeof component.candles): { min: number; max: number };
+    }).priceScaleBounds(component.candles);
+
+    expect(bounds.min).toBeGreaterThan(90);
+    expect(bounds.max).toBeLessThan(200);
+  });
+
   it('gotoPrevTrade / gotoNextTrade jump by tradeMarkers', () => {
     const mk = (dt: string, price: number) => ({
       dt,

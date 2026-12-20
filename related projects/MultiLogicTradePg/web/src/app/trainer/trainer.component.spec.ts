@@ -17,7 +17,14 @@ describe('TrainerComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TrainerComponent],
       providers: [
-        { provide: SecuritiesService, useValue: { getExchanges: () => of([]), getSecurities: () => of([]), getTimeframes: () => of([]), getPrices: () => of([]), loadPrices: () => of({ ok: true }) } },
+        {
+          provide: SecuritiesService,
+          useValue: {
+            getExchanges: () => of([]), getSecurities: () => of([]), getTimeframes: () => of([]),
+            getPrices: () => of([]), getLastPrices: () => of({ prices: [] }),
+            refreshPrices: () => of({ ok: true }), loadPrices: () => of({ ok: true }),
+          },
+        },
         { provide: ReferencesService, useValue: { getLookups: () => of([]) } },
         { provide: TrainerService, useValue: { saveSession: () => of({ ok: true }), saveTrades: () => of({ ok: true }), getSessionHistory: () => of([]), getSessionTrades: () => of([]), getStats: () => of({}) } },
         { provide: MonitoringService, useValue: { reportClientEvent: () => of({ ok: true }) } },
@@ -55,6 +62,41 @@ describe('TrainerComponent', () => {
     component.onTimeframeChange(5);
 
     expect(startSpy).not.toHaveBeenCalled();
+  });
+
+  it('rebuilds indicators when battle candles are resynced without new bars', async () => {
+    const older: PriceCandle = {
+      dt: '2026-01-01 10:00:00', open_price: 100, high_price: 101, low_price: 99, close_price: 100, volume: 10,
+    };
+    const newer: PriceCandle = {
+      dt: '2026-01-01 10:05:00', open_price: 101, high_price: 102, low_price: 100, close_price: 101, volume: 10,
+    };
+    const secApi = TestBed.inject(SecuritiesService);
+    spyOn(secApi, 'getPrices').and.returnValue(of([older]));
+
+    component.battleMode = true;
+    component.timeframeId = 1;
+    component.timeframes = [{ id: 1, sec: 300 }] as any;
+    component.blocks = [{
+      id: 'b1', securityId: 10, securityName: 'SBER', started: true, loading: false,
+      allCandles: [newer], visibleCandles: [], playIndex: 1,
+      composed: null, baseAllCandles: [], indicators: [], indicatorSeries: [],
+      trades: [], position: 'flat', pendingOrder: null,
+    } as any];
+    const rebuildSpy = spyOn(component, 'rebuildIndicators').and.stub();
+    const internals = component as unknown as {
+      battleLiveBusy: boolean;
+      pollLiveCandles(): Promise<void>;
+      maybeAutoCloseBySignal(b: unknown): void;
+      maybeAutoTradeByLogicSignals(b: unknown): void;
+    };
+    internals.battleLiveBusy = false;
+    spyOn(internals, 'maybeAutoCloseBySignal').and.stub();
+    spyOn(internals, 'maybeAutoTradeByLogicSignals').and.stub();
+
+    await internals.pollLiveCandles();
+
+    expect(rebuildSpy).toHaveBeenCalledTimes(1);
   });
 
   it('calcPoly reproduces a quadratic close series and its channel', () => {
