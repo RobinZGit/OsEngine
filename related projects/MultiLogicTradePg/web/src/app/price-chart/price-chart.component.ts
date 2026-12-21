@@ -781,6 +781,53 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     );
   }
 
+  /**
+   * Шкала цены строится по свечам. Значения индикаторов на шкале цены учитываются,
+   * только если они лежат рядом с диапазоном свечей. Иначе сбойная или чужая серия
+   * (например, POLY/TRIG в боевом режиме) растягивает шкалу и прижимает цену к низу.
+   */
+  private priceScaleBounds(visible: PriceCandle[]): { min: number; max: number } {
+    let minP = Infinity;
+    let maxP = -Infinity;
+    for (const c of visible) {
+      if (this.viewMode === 'line') {
+        const v = Number(c.close_price);
+        if (Number.isFinite(v)) {
+          minP = Math.min(minP, v);
+          maxP = Math.max(maxP, v);
+        }
+        continue;
+      }
+      minP = Math.min(minP, Number(c.low_price));
+      maxP = Math.max(maxP, Number(c.high_price));
+    }
+    if (!Number.isFinite(minP) || !Number.isFinite(maxP)) {
+      return { min: 0, max: 1 };
+    }
+
+    const candleSpan = Math.max(maxP - minP, Math.abs(maxP) * 1e-6, 1e-9);
+    const lowLimit = minP - candleSpan;
+    const highLimit = maxP + candleSpan;
+    for (const s of this.indicatorSeries) {
+      if (!s.on_price_scale || s.is_threshold) continue;
+      for (const c of visible) {
+        const v = this.valueAtDt(s, c.dt);
+        if (v != null && Number.isFinite(v) && v >= lowLimit && v <= highLimit) {
+          minP = Math.min(minP, v);
+          maxP = Math.max(maxP, v);
+        }
+      }
+    }
+
+    if (this.priceScaleAnchorsZero()) {
+      minP = Math.min(minP, 0);
+      maxP = Math.max(maxP, 0);
+    }
+
+    const pricePad = (maxP - minP) * 0.06 || maxP * 0.001 || 1;
+    return { min: minP - pricePad, max: maxP + pricePad };
+  }
+
   private drawReferenceLevel(
     ctx: CanvasRenderingContext2D,
     yScale: (v: number) => number,
@@ -913,43 +960,12 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     const pnlBottom = usableBottom;
     const pnlH = Math.max(0, pnlBottom - pnlTop);
 
-    let minP = Infinity;
-    let maxP = -Infinity;
-    for (const c of visible) {
-      if (this.viewMode === 'line') {
-        // Линейный режим строится по Close — шкала по нему же.
-        const v = Number(c.close_price);
-        if (Number.isFinite(v)) {
-          minP = Math.min(minP, v);
-          maxP = Math.max(maxP, v);
-        }
-        continue;
-      }
-      minP = Math.min(minP, Number(c.low_price));
-      maxP = Math.max(maxP, Number(c.high_price));
-    }
-
+    const bounds = this.priceScaleBounds(visible);
+    const minP = bounds.min;
+    const maxP = bounds.max;
     const priceSeries = this.indicatorSeries.filter(
       (s) => s.on_price_scale && !s.is_threshold
     );
-    for (const s of priceSeries) {
-      for (const c of visible) {
-        const v = this.valueAtDt(s, c.dt);
-        if (v != null && Number.isFinite(v)) {
-          minP = Math.min(minP, v);
-          maxP = Math.max(maxP, v);
-        }
-      }
-    }
-
-    if (this.priceScaleAnchorsZero()) {
-      minP = Math.min(minP, 0);
-      maxP = Math.max(maxP, 0);
-    }
-
-    const pricePad = (maxP - minP) * 0.06 || maxP * 0.001 || 1;
-    minP -= pricePad;
-    maxP += pricePad;
     const yScale = (p: number) => priceTop + priceH - ((p - minP) / (maxP - minP)) * priceH;
 
     // Non-trading session shading (MOEX 10:00-18:40 weekdays = white, else gray), sharp per-candle boundary.
@@ -1003,6 +1019,18 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
       priceBottom,
       cw
     );
+
+    // Не показывать за пределами ценовой панели выбросы индикаторов и маркеров:
+    // линия с некорректным значением не должна рисоваться поверх тулбара.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(
+      pad.left,
+      priceTop,
+      Math.max(0, cssW - pad.left - pad.right),
+      Math.max(0, priceBottom - priceTop)
+    );
+    ctx.clip();
 
     if (this.viewMode === 'line') {
       // Линейный график цены: ломанная по Close каждой свечи (стандарт для
@@ -1061,6 +1089,7 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
 
     this.drawStopMarkers(ctx, visible, yScale, pad.left, cw, priceTop, priceBottom);
     this.drawTradeMarkers(ctx, visible, yScale, pad.left, cw, priceTop, priceBottom);
+    ctx.restore();
 
     for (let gi = 0; gi < offGroups.length; gi++) {
       const g = offGroups[gi];
