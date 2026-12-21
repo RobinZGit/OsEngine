@@ -99,6 +99,40 @@ describe('TrainerComponent', () => {
     expect(rebuildSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('offers only timeframe multiples of the selected base', () => {
+    component.timeframes = [
+      { id: 1, sec: 60, tf: '1m' },
+      { id: 2, sec: 300, tf: '5m' },
+      { id: 3, sec: 180, tf: '3m' },
+      { id: 4, sec: 900, tf: '15m' },
+    ] as any;
+    component.timeframeId = 2;
+    (component as any).rebuildTfOptions();
+    component.selectedTfKey = 'real:2';
+    (component as any).rebuildSecondaryTfOptions();
+
+    expect(component.secondaryTfOptions.map((o) => o.key)).toEqual(['sec:900']);
+    component.onSecondaryTfChange('sec:900');
+    expect(component.selectedSecondaryTfSec).toBe(900);
+    component.onSecondaryTfChange('');
+    expect(component.selectedSecondaryTfSec).toBeNull();
+  });
+
+  it('uses M1 as the base for composed M5 when building secondary options', () => {
+    component.timeframes = [
+      { id: 1, sec: 60, tf: '1m' },
+      { id: 2, sec: 300, tf: '5m' },
+      { id: 3, sec: 180, tf: '3m' },
+      { id: 4, sec: 900, tf: '15m' },
+    ] as any;
+    (component as any).rebuildTfOptions();
+    const composed = component.tfOptions.find((o) => o.kind === 'composed' && o.targetSec === 300 && o.shift === 0)!;
+    component.selectedTfKey = composed.key;
+    (component as any).rebuildSecondaryTfOptions();
+
+    expect(component.secondaryTfOptions.map((o) => o.sec)).toEqual([180, 300, 900]);
+  });
+
   it('calcPoly reproduces a quadratic close series and its channel', () => {
     const candles: PriceCandle[] = Array.from({ length: 60 }, (_, i) => {
       const close = 100 + 2 * i + 0.5 * i * i;

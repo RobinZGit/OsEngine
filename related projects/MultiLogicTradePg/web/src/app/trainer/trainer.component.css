@@ -376,12 +376,26 @@
 .ml-chart app-price-chart { display: block; height: 100%; min-height: 0; }
 .ml-chart ::ng-deep .chart-shell { min-height: 0; height: 100%; }
 .ml-chart ::ng-deep .chart-shell--fullscreen { min-height: 0; }
+
+/* Secondary TF split chart */
+.block-chart-split { padding: 0; }
+.split-chart-wrap { display: flex; width: 100%; height: 100%; min-height: 0; position: relative; }
+.split-pane { min-width: 0; height: 100%; position: relative; display: flex; flex-direction: column; }
+.split-pane app-price-chart { display: block; flex: 1 1 auto; min-height: 0; height: 100%; }
+.split-pane ::ng-deep .chart-shell { min-height: 0; height: 100%; }
+.split-pane-label { position: absolute; top: 6px; left: 8px; z-index: 5; font-size: 11px; font-weight: 700; color: #334155; background: rgba(255,255,255,.85); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.split-pane-label-secondary { left: auto; right: 8px; }
+.split-divider { flex: 0 0 10px; width: 10px; cursor: col-resize; background: linear-gradient(180deg,#475569,#1e293b,#475569); position: relative; z-index: 20; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #0f172a, 0 0 10px rgba(15,23,42,.35); }
+.split-divider:hover, .split-divider:active { background: linear-gradient(180deg,#2563eb,#1d4ed8,#2563eb); }
+.split-divider-grip { width: 4px; height: 44px; border-radius: 3px; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+
 .ml-menu-toggle { position: absolute; top: 6px; left: 6px; z-index: 45; width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: rgba(15,23,42,.82); color: #f8fafc; font-size: 24px; font-weight: 900; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(15,23,42,.25); }
 .ml-menu-toggle:hover { background: #1e293b; }
 .ml-widget { position: absolute; z-index: 40; display: flex; flex-direction: column; gap: 1px; min-width: 88px; padding: 4px 9px 5px; border-radius: 9px; border: 1px solid rgba(148,163,184,.4); background: rgba(15,23,42,.84); color: #e5e7eb; box-shadow: 0 6px 18px rgba(15,23,42,.28); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ml-widget:active { cursor: grabbing; }
 .ml-widget-label { font-size: 9px; line-height: 1.1; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #94a3b8; white-space: nowrap; }
 .ml-widget-value { font-size: 18px; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ml-widget-sub { font-size: 10px; line-height: 1.15; white-space: nowrap; color: #cbd5e1; }
 .ml-widget .pnl-pos { color: #4ade80; }
 .ml-widget .pnl-neg { color: #f87171; }
 .ml-widget .pnl-flat { color: #e5e7eb; }

@@ -133,6 +133,18 @@ interface TrainerBlock {
   baseAllCandles: PriceCandle[];
   /** Настройка composed-режима (M5 из M1 и т.п.), иначе null. */
   composed: { targetSec: number; baseSec: number; targetLabel: string; baseLabel: string; shift: number } | null;
+  /** Выбранный вторичный ТФ (кратный базовому); null = не выбран. */
+  secondaryTfSec: number | null;
+  /** Полная история свечей вторичного ТФ. */
+  secondaryAllCandles: PriceCandle[];
+  /** Видимые свечи вторичного ТФ, синхронизированные с playIndex. */
+  secondaryVisibleCandles: PriceCandle[];
+  /** Индикаторы, рассчитанные по свечам вторичного ТФ. */
+  secondaryIndicatorSeries: ChartIndicatorSeries[];
+  /** Доля левой панели в split (0.2..0.8). */
+  splitRatio: number;
+  /** Поменять местами панели относительно разделителя. */
+  splitSwap: boolean;
   playIndex: number;
   playing: boolean;
   started: boolean;
@@ -186,6 +198,12 @@ function createBlock(securityId: number | null, securityName: string): TrainerBl
     visibleCandles: [],
     baseAllCandles: [],
     composed: null,
+    secondaryTfSec: null,
+    secondaryAllCandles: [],
+    secondaryVisibleCandles: [],
+    secondaryIndicatorSeries: [],
+    splitRatio: 0.5,
+    splitSwap: false,
     playIndex: 0,
     playing: false,
     started: false,
@@ -265,6 +283,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
   timeframeId: number | null = null;
   /** Выбранная опция таймфрейма (real или собранный из M1). */
   selectedTfKey: string = '';
+  /** Выбранный дополнительный ТФ: ключ опции, '' = не выбран. */
+  selectedSecondaryTfKey: string = '';
+  secondaryTfOptions: Array<{ key: string; sec: number; label: string }> = [];
 
   readonly securityKindOptions: Array<{ value: 'stock' | 'futures' | 'other'; label: string }> = [
     { value: 'stock', label: 'Акции' },
@@ -329,6 +350,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
   battleMode = false;
   battleAccounts: AccountRow[] = [];
   battleAccountId: number | null = null;
+  /** Баланс счёта на входе в бой — основа для цвета остатка. */
+  battleInitialBalance: number | null = null;
   /** Доля депозита на сделку (0.1 = 10%). Может быть > 1 (плечо). */
   depositFraction = 0.1;
   readonly depositFractionOptions = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -530,8 +553,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     const out: TfOption[] = [];
     for (const tf of tfs) {
       out.push({ kind: 'real', key: `real:${tf.id}`, id: tf.id, sec: tf.sec, label: tf.tf });
-      // Собранные ТФ: только из M1, только кратные M1. Варианты со сдвигом (фаза) 0..ratio-1.
-      // Ограничение: не более 60 вариантов на ТФ (иначе D1/W1/MN/Y дают тысячи option и подвешивают UI).
+      // Составные ТФ: только из уже загруженных M1; фазы 0..ratio-1 (с лимитом для UI).
       if (m1 && tf.sec > 60 && tf.sec % 60 === 0) {
         const ratio = Math.max(1, Math.round(tf.sec / 60));
         const maxShifts = Math.min(ratio, 60);
@@ -552,14 +574,71 @@ export class TrainerComponent implements OnInit, OnDestroy {
       }
     }
     this.tfOptions = out;
+    this.rebuildSecondaryTfOptions();
+  }
+
+  /** Дополнительный ТФ: только кратные базовому выбранного. Для composed (M5 из M1) база = M1. */
+  private rebuildSecondaryTfOptions(): void {
+    const opt = this.selectedTfOption;
+    const tfs = (this.timeframes ?? []).slice().sort((a, b) => a.sec - b.sec);
+    let baseSec = 300;
+    let baseLabel = 'M5';
+    if (opt?.kind === 'composed') {
+      baseSec = opt.baseSec;
+      baseLabel = opt.baseLabel;
+    } else if (opt?.kind === 'real') {
+      baseSec = opt.sec;
+      baseLabel = opt.label;
+    } else {
+      const tf = this.timeframes.find(t => t.id === this.timeframeId);
+      if (tf) { baseSec = tf.sec; baseLabel = tf.tf; }
+    }
+    const out: Array<{ key: string; sec: number; label: string }> = [];
+    const seen = new Set<number>();
+    for (const tf of tfs) {
+      if (tf.sec > baseSec && tf.sec % baseSec === 0 && !seen.has(tf.sec)) {
+        seen.add(tf.sec);
+        const ratio = Math.round(tf.sec / baseSec);
+        out.push({ key: `sec:${tf.sec}`, sec: tf.sec, label: `${tf.tf} (x${ratio})` });
+      }
+    }
+    this.secondaryTfOptions = out;
+    if (this.selectedSecondaryTfKey && !out.some(o => o.key === this.selectedSecondaryTfKey)) {
+      this.selectedSecondaryTfKey = '';
+    }
+  }
+
+  onSecondaryTfChange(key: string): void {
+    this.selectedSecondaryTfKey = key || '';
+    const sec = this.selectedSecondaryTfSec;
+    for (const b of this.blocks) {
+      b.secondaryTfSec = sec;
+      this.rebuildSecondaryForBlock(b);
+    }
+    this.cdr.markForCheck();
+  }
+
+  get selectedSecondaryTfSec(): number | null {
+    if (!this.selectedSecondaryTfKey) return null;
+    return this.secondaryTfOptions.find(o => o.key === this.selectedSecondaryTfKey)?.sec ?? null;
+  }
+
+  secondaryLabelForBlock(b: TrainerBlock): string {
+    if (!b.secondaryTfSec) return '';
+    const o = this.secondaryTfOptions.find(x => x.sec === b.secondaryTfSec);
+    return o?.label ?? `${Math.round(b.secondaryTfSec / 60)}m`;
   }
 
   private syncSelectedTfKey(): void {
-    if (this.selectedTfKey && this.tfOptions.some((o) => o.key === this.selectedTfKey)) return;
+    if (this.selectedTfKey && this.tfOptions.some((o) => o.key === this.selectedTfKey)) {
+      this.rebuildSecondaryTfOptions();
+      return;
+    }
     const tf5 = this.timeframes.find((t) => t.sec === 300);
     const defId = tf5?.id ?? this.timeframes.find((t) => t.is_active)?.id ?? this.timeframes[0]?.id ?? null;
     this.timeframeId = defId;
     this.selectedTfKey = defId != null ? `real:${defId}` : (this.tfOptions[0]?.key ?? '');
+    this.rebuildSecondaryTfOptions();
   }
 
   onTfOptionChange(key: string): void {
@@ -574,7 +653,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (nextTfId === this.timeframeId && (this.selectedTfKey === key || (this.selectedTfKey === '' && key === `real:${this.timeframeId}`))) return;
     this.selectedTfKey = key;
     this.timeframeId = nextTfId;
+    this.rebuildSecondaryTfOptions();
+    const sec = this.selectedSecondaryTfSec;
     for (const b of this.blocks) {
+      b.secondaryTfSec = sec;
       void this.startBlock(b);
     }
     this.cdr.markForCheck();
@@ -1024,6 +1106,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     b.allCandles = [];
     b.baseAllCandles = [];
     b.composed = null;
+    b.secondaryTfSec = this.selectedSecondaryTfSec;
+    b.secondaryAllCandles = [];
+    b.secondaryVisibleCandles = [];
+    b.secondaryIndicatorSeries = [];
     b.playbackStartDt = null;
     b.trades = [];
     b.totalPnl = 0;
@@ -1047,6 +1133,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     b.finished = false;
     b.playing = false;
     b.loading = true;
+    b.secondaryTfSec = this.selectedSecondaryTfSec;
     this.beginDataLoading(`Загрузка истории: ${b.securityName}`, 0);
     this.cdr.markForCheck();
 
@@ -1261,16 +1348,70 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  onSplitDividerPointerDown(event: PointerEvent, b: TrainerBlock): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const host = (event.currentTarget as HTMLElement).parentElement as HTMLElement | null;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    const startX = event.clientX;
+    const startRatio = b.splitRatio ?? 0.5;
+    const onMove = (e: PointerEvent) => {
+      const dx = e.clientX - startX;
+      const next = startRatio + dx / Math.max(1, rect.width);
+      b.splitRatio = Math.max(0.2, Math.min(0.8, next));
+      this.cdr.markForCheck();
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  primaryOnLeft(b: TrainerBlock): boolean { return !b.splitSwap; }
+  /** Primary moves toward divider: newest on right in left panel, newest on left in right panel. */
+  primaryChartReversed(b: TrainerBlock): boolean { return !this.primaryOnLeft(b); }
+  /** Secondary moves toward divider from the opposite side. */
+  secondaryChartReversed(b: TrainerBlock): boolean { return this.primaryOnLeft(b); }
+
+  onPrimaryDirChange(b: TrainerBlock, reversed: boolean): void {
+    // Если пользователь перевернул направление — меняем стороны так, чтобы графики снова шли навстречу.
+    b.splitSwap = !!reversed;
+    this.cdr.markForCheck();
+  }
+
+  onSecondaryDirChange(b: TrainerBlock, reversed: boolean): void {
+    b.splitSwap = !reversed;
+    this.cdr.markForCheck();
+  }
+
   onChartScrub(b: TrainerBlock, deltaBars: number): void {
+    this.onChartScrubInternal(b, deltaBars, 'primary');
+  }
+
+  onSecondaryChartScrub(b: TrainerBlock, deltaBars: number): void {
+    this.onChartScrubInternal(b, deltaBars, 'secondary');
+  }
+
+  private onChartScrubInternal(b: TrainerBlock, deltaBars: number, source: 'primary' | 'secondary'): void {
     if (!b.started || !Number.isFinite(deltaBars) || deltaBars === 0) return;
-    if (this.battleMode) return; // в бою позиция привязана к live-свечам
-    // Ручная перемотка: ставим на паузу, иначе followLast сразу возвращает вид в конец.
+    if (this.battleMode) return; // в бою скраб отключён (live-свечи)
     if (b.playing) this.stopPlayback(b);
     const composed = !!b.composed && b.baseAllCandles.length > 0;
     const total = composed ? b.baseAllCandles.length : b.allCandles.length;
     if (total === 0) return;
-    // deltaBars приходит в "отображаемых" барах; в composed-режиме переводим в базовые (M1).
-    const ratio = composed ? Math.max(1, Math.round(b.composed!.targetSec / Math.max(1, b.composed!.baseSec))) : 1;
+    // deltaBars — в отображаемых барах. Переводим в шаги базовой шкалы, которой меряется playIndex.
+    let ratio = composed
+      ? Math.max(1, Math.round(b.composed!.targetSec / Math.max(1, b.composed!.baseSec)))
+      : 1;
+    if (!composed && source === 'secondary' && b.secondaryTfSec) {
+      const baseSec = this.selectedTfOption?.kind === 'real'
+        ? this.selectedTfOption.sec
+        : (this.timeframes.find(t => t.id === this.timeframeId)?.sec ?? 300);
+      ratio = Math.max(1, Math.round(b.secondaryTfSec / Math.max(1, baseSec)));
+    }
     const deltaBase = Math.trunc(deltaBars * ratio);
     const step = deltaBase !== 0 ? deltaBase : (deltaBars > 0 ? 1 : -1);
     const next = Math.max(0, Math.min(total, b.playIndex + step));
@@ -1370,6 +1511,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
     this.stopBlockTimer(b);
     b.allCandles = [];
     b.visibleCandles = [];
+    b.secondaryAllCandles = [];
+    b.secondaryVisibleCandles = [];
+    b.secondaryIndicatorSeries = [];
     b.playIndex = 0;
     b.playbackStartDt = null;
     b.started = false;
@@ -1564,6 +1708,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       }
     }
     this.battleMode = true;
+    this.battleInitialBalance = this.battleAccountBalance;
     this.battlePickerOpen = false;
     this.mobileMenuOpen = false;
     for (const b of this.blocks) {
@@ -1580,6 +1725,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   exitBattle(): void {
     this.battleMode = false;
+    this.battleInitialBalance = null;
     this.battleTokenError = null;
     this.stopLiveTimer();
     for (const b of this.blocks) {
@@ -1843,6 +1989,35 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return b ? this.totalPnlWithUnrealized(b) : 0;
   }
 
+  /** Начальный остаток, относительно которого окрашивается текущий баланс. */
+  get activeInitialBalance(): number {
+    if (this.battleMode) {
+      const n = Number(this.battleInitialBalance);
+      return Number.isFinite(n) && n > 0 ? n : this.nominalDeposit;
+    }
+    return this.nominalDeposit;
+  }
+
+  /** Остаток на счёте: начальный депозит +/- финрез (в бою — реальный кэш + unrealized). */
+  get activeAccountBalance(): number {
+    const b = this.activeBlock;
+    if (!b) return this.activeInitialBalance;
+    if (this.battleMode) {
+      const cash = this.battleAccountBalance;
+      return cash == null ? this.activeInitialBalance : cash + (this.unrealizedPnl(b) ?? 0);
+    }
+    return this.nominalDeposit + this.activeTotalPnl;
+  }
+
+  get activeBalanceDelta(): number {
+    return this.activeAccountBalance - this.activeInitialBalance;
+  }
+
+  get activeAnnualPct(): number | null {
+    const b = this.activeBlock;
+    return b ? this.totalAnnualPct(b) : null;
+  }
+
   /** Часы торговли по свечам: на паузе не растут, при продолжении снова прибавляются. */
   get activeElapsedLabel(): string {
     const b = this.activeBlock;
@@ -1896,17 +2071,20 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (this.battleMode) {
       return b.started && !b.loading && !this.battlePlacing
         && this.currentPrice(b) != null && !!this.battleAccountId
-        && (b.position === 'long' || b.position === 'short' || this.battleQty(b) > 0);
+        && (b.position !== 'flat' || this.battleQty(b) > 0);
     }
-    return b.started && !b.loading && !this.dataLoading && this.currentPrice(b) != null && !b.pendingOrder;
+    // Открытую позицию закрывает любая кнопка, даже если ещё висит отложенный вход.
+    return b.started && !b.loading && !this.dataLoading && this.currentPrice(b) != null
+      && (b.position !== 'flat' || !b.pendingOrder);
   }
   canSell(b: TrainerBlock): boolean {
     if (this.battleMode) {
       return b.started && !b.loading && !this.battlePlacing
         && this.currentPrice(b) != null && !!this.battleAccountId
-        && (b.position === 'short' || b.position === 'long' || this.battleQty(b) > 0);
+        && (b.position !== 'flat' || this.battleQty(b) > 0);
     }
-    return b.started && !b.loading && !this.dataLoading && this.currentPrice(b) != null && !b.pendingOrder;
+    return b.started && !b.loading && !this.dataLoading && this.currentPrice(b) != null
+      && (b.position !== 'flat' || !b.pendingOrder);
   }
 
   pendingOrderText(b: TrainerBlock): string | null {
@@ -1922,15 +2100,27 @@ export class TrainerComponent implements OnInit, OnDestroy {
     return `${actionText}: исполнение через ~${leftSec} сек`;
   }
 
+  /** Закрытие по нажатию любой кнопки — без задержки исполнения. */
+  private closeOpenPositionNow(b: TrainerBlock): void {
+    if (b.position === 'flat') return;
+    const price = this.currentPrice(b); const dt = this.currentDt(b);
+    if (price == null || dt == null) return;
+    b.pendingOrder = null;
+    this.executeOrder(b, b.position === 'long' ? 'short' : 'long', 'close', price, dt, dt);
+  }
+
   buy(b: TrainerBlock, leverage: number | 'base' = 'base'): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canBuy(b) || price == null || dt == null) return;
     this.playTradeSound('buy');
     this.flashTradeButton(b, 'buy');
-    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy', leverage); return; }
-    // При LONG кнопка "Купить" становится "Закрыть" (закрываем лонг). При SHORT противоположная кнопка не закрывает.
-    if (b.position === 'long') { this.queueOrExecute(b, 'short', 'close', dt); return; }
-    if (b.position === 'short') { return; }
+    if (this.battleMode) {
+      const dir = b.position !== 'flat' ? (b.position === 'long' ? 'sell' : 'buy') : 'buy';
+      void this.placeBattleTrade(b, dir, leverage);
+      return;
+    }
+    // Любая кнопка при открытой позиции закрывает её; задержка относится только к открытию.
+    if (b.position !== 'flat') { this.closeOpenPositionNow(b); return; }
     this.queueOrExecute(b, 'long', 'open', dt, leverage);
   }
 
@@ -1939,10 +2129,12 @@ export class TrainerComponent implements OnInit, OnDestroy {
     if (!this.canSell(b) || price == null || dt == null) return;
     this.playTradeSound('sell');
     this.flashTradeButton(b, 'sell');
-    if (this.battleMode) { void this.placeBattleTrade(b, b.position === 'short' ? 'buy' : 'sell', leverage); return; }
-    // При SHORT кнопка "Продать" становится "Закрыть" (закрываем шорт). При LONG противоположная кнопка не закрывает.
-    if (b.position === 'short') { this.queueOrExecute(b, 'long', 'close', dt); return; }
-    if (b.position === 'long') { return; }
+    if (this.battleMode) {
+      const dir = b.position !== 'flat' ? (b.position === 'long' ? 'sell' : 'buy') : 'sell';
+      void this.placeBattleTrade(b, dir, leverage);
+      return;
+    }
+    if (b.position !== 'flat') { this.closeOpenPositionNow(b); return; }
     this.queueOrExecute(b, 'short', 'open', dt, leverage);
   }
 
@@ -2212,8 +2404,40 @@ export class TrainerComponent implements OnInit, OnDestroy {
     b.addIndicatorWidthK = def.widthK ?? 2.75;
   }
 
-  rebuildIndicators(b: TrainerBlock): void {
-    const candles = b.visibleCandles;
+  /** Базовая шкала и свечи для вторичного ТФ. */
+  private secondaryBase(b: TrainerBlock): { candles: PriceCandle[]; baseSec: number } {
+    if (b.composed && b.baseAllCandles.length > 0) {
+      return { candles: b.baseAllCandles, baseSec: b.composed.baseSec || 60 };
+    }
+    const baseSec = this.selectedTfOption?.kind === 'real'
+      ? this.selectedTfOption.sec
+      : (this.timeframes.find(t => t.id === this.timeframeId)?.sec ?? 300);
+    return { candles: b.allCandles, baseSec };
+  }
+
+  private rebuildSecondaryForBlock(b: TrainerBlock): void {
+    const sec = b.secondaryTfSec;
+    if (!sec) {
+      b.secondaryAllCandles = [];
+      b.secondaryVisibleCandles = [];
+      b.secondaryIndicatorSeries = [];
+      return;
+    }
+    const { candles: base, baseSec } = this.secondaryBase(b);
+    if (!base.length || sec <= baseSec || sec % baseSec !== 0) {
+      b.secondaryAllCandles = [];
+      b.secondaryVisibleCandles = [];
+      b.secondaryIndicatorSeries = [];
+      return;
+    }
+    const visibleBaseCount = Math.max(0, Math.min(b.playIndex, base.length));
+    b.secondaryAllCandles = this.aggregateBaseCandles(base, sec, baseSec, 0);
+    b.secondaryVisibleCandles = this.aggregateBaseCandles(base.slice(0, visibleBaseCount), sec, baseSec, 0);
+    b.secondaryIndicatorSeries = this.buildIndicatorSeries(b, b.secondaryVisibleCandles);
+  }
+
+  /** Тот же набор индикаторов/параметров, но на переданном массиве свечей. */
+  private buildIndicatorSeries(b: TrainerBlock, candles: PriceCandle[]): ChartIndicatorSeries[] {
     const out: ChartIndicatorSeries[] = [];
     for (const ind of b.indicators) {
       const def = this.indicatorDefs.find((d) => d.code === ind.type);
@@ -2278,9 +2502,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
           break;
         }
         case 'STOCH': {
-          const s = calcStoch(candles, period, 3, 3);
-          out.push(mk('K', `${label} %K`, ind.color, s.k, false));
-          out.push(mk('D', `${label} %D`, shiftColor(ind.color, 60), s.d, false));
+          const st = calcStoch(candles, period, 3, 3);
+          out.push(mk('K', `${label} %K`, ind.color, st.k, false));
+          out.push(mk('D', `${label} %D`, shiftColor(ind.color, 60), st.d, false));
           break;
         }
         case 'ATR': out.push(mk('VALUE', label, ind.color, calcAtr(candles, period), false)); break;
@@ -2297,8 +2521,13 @@ export class TrainerComponent implements OnInit, OnDestroy {
         case 'MFI': out.push(mk('VALUE', label, ind.color, calcMfi(candles, period), false)); break;
       }
     }
-    b.indicatorSeries = out;
-    b.signalMarkers = this.buildSignalMarkers(b, candles);
+    return out;
+  }
+
+  rebuildIndicators(b: TrainerBlock): void {
+    b.indicatorSeries = this.buildIndicatorSeries(b, b.visibleCandles);
+    b.signalMarkers = this.buildSignalMarkers(b, b.visibleCandles);
+    this.rebuildSecondaryForBlock(b);
   }
 
   private buildSignalMarkers(_b: TrainerBlock, _candles: PriceCandle[]): ChartTradeMarker[] {

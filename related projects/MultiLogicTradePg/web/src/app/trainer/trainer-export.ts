@@ -207,6 +207,14 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 @keyframes btnFlash3{0%,100%{filter:brightness(1);box-shadow:none}16.6%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}33.3%{filter:brightness(1);box-shadow:none}50%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}66.6%{filter:brightness(1);box-shadow:none}83.3%{filter:brightness(1.8);box-shadow:0 0 0 3px rgba(250,204,21,.7)}} .btn-flash-3{animation:btnFlash3 1.2s ease-in-out 1;}
 .btn-flash-once{animation:btnFlashOnce .26s ease-out 1;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px rgba(250,204,21,.75)!important;filter:brightness(1.2) saturate(1.1)}
 @keyframes btnFlashOnce{0%{transform:scale(1);filter:brightness(1)}35%{transform:scale(.985);filter:brightness(1.35)}100%{transform:scale(1);filter:brightness(1)}}
+/* Split-график: две панели и заметная подвижная черта посередине. */
+.ml-split-wrap{display:flex;width:100%;height:100%;min-height:0;overflow:hidden}
+.ml-split-pane{min-width:0;min-height:0;height:100%;overflow:hidden;position:relative}
+.ml-split-divider{display:none;flex:0 0 12px;width:12px;cursor:col-resize;background:linear-gradient(180deg,#334155,#0f172a);border-left:2px solid #94a3b8;border-right:2px solid #94a3b8;box-shadow:0 0 0 1px rgba(15,23,42,.35),0 2px 8px rgba(15,23,42,.25);position:relative;z-index:4;touch-action:none}
+.ml-split-divider-grip{position:absolute;left:1px;right:1px;top:50%;height:44px;transform:translateY(-50%);border-radius:6px;background:repeating-linear-gradient(180deg,transparent 0 4px,#e2e8f0 4px 7px,transparent 7px 11px);opacity:.85;pointer-events:none}
+.ml-split-wrap.on .ml-split-divider,.ml-split-wrap.on #paneSecondary{display:block}
+.ml-split-label{position:absolute;left:0;right:0;top:0;z-index:2;font-size:11px;font-weight:800;color:#334155;padding:2px 6px;background:rgba(255,255,255,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-split-label.secondary{color:#0f766e}
 </style>
 </head>
 <body>
@@ -216,7 +224,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
   <div class="ml-chart-area chart-wrap" id="chartArea" style="position:relative">
     <button class="ml-menu-toggle" onclick="toggleMenu()" title="Меню">⋮</button>
     <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:12px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
-      <span class="ml-widget-label">Итоговый финрез</span>
+      <span class="ml-widget-label">Текущий остаток</span>
       <span class="ml-widget-value flat" id="gTotal">0.00</span>
       <span class="ml-widget-sub" id="gTotalPct"></span>
     </div>
@@ -239,8 +247,14 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <span class="ml-widget-label">Текущий финрез</span>
       <span class="ml-widget-value flat" id="curPnlValue">—</span>
     </div>
+    <button class="ml-widget ml-widget-btn" id="widgetSecTf" style="left:190px;top:158px" onpointerdown="startWidgetDrag(event,'widgetSecTf')" onclick="onWidgetClick(event,'secTf')">
+      <span class="ml-widget-label">Доп. ТФ</span>
+      <span class="ml-widget-value" id="widgetSecTfValue">—</span>
+      <span class="ml-widget-sub">нажмите для выбора</span>
+    </button>
     <div class="ml-picker" id="paperPicker"></div>
     <div class="ml-picker" id="tfPicker"></div>
+    <div class="ml-picker" id="secTfPicker"></div>
     <div class="ml-menu" id="mlMenu">
       <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
       <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
@@ -288,13 +302,24 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
       <div class="ml-menu-section">
         <div class="ml-menu-title">Вид</div>
         <div class="ml-menu-row"><button class="ml-menu-btn" id="dirBtn" onclick="toggleDirection()">⇄ Направление графика</button></div>
+        <div class="ml-menu-row"><button class="ml-menu-btn" onclick="openSecondaryTfPicker()">Доп. ТФ (split)</button></div>
       </div>
     </div>
-    <canvas id="chart"></canvas>
+    <div class="ml-split-wrap" id="splitWrap">
+      <div class="ml-split-pane" id="panePrimary">
+        <div class="ml-split-label" id="primaryLabel"></div>
+        <canvas id="chart"></canvas>
+      </div>
+      <div class="ml-split-divider" id="splitDivider" onpointerdown="startSplitDrag(event)" title="Перетащите, чтобы изменить соотношение панелей"><div class="ml-split-divider-grip"></div></div>
+      <div class="ml-split-pane" id="paneSecondary">
+        <div class="ml-split-label secondary" id="secondaryLabel"></div>
+        <canvas id="secondaryChart"></canvas>
+      </div>
+    </div>
   </div>
   <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
   <div id="noDataWarn" class="meta" style="display:none;color:#991b1b;background:#fef2f2"></div>
-  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span><span id="candleTimeBadge" class="candle-time-badge"></span></div>
+  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span id="secCountWrap" style="display:none">Доп. ТФ: <b id="secCount">0/0</b></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span><span id="candleTimeBadge" class="candle-time-badge"></span></div>
   <div class="ml-speedbar" id="speedBar">
     <div class="ml-speed">
       <span class="ml-speed-label" id="speedLabel">1с</span>
@@ -391,6 +416,14 @@ const state={
   indicators: (DATA.defaultIndicators||[]).map(x=>({uid:x.uid,type:x.type,period:+x.period||20,color:x.color||'#2563eb',degree:+x.degree||2,atrPeriod:+x.atrPeriod||20,widthK:x.widthK==null?2.75:+x.widthK})),
   indicatorSeries: [],
   reversed: false,
+  // --- Дополнительный таймфрейм (split-график) ---
+  secondaryTfKey: '',
+  secondaryTfSec: null,
+  secondaryVisibleCount: 0,
+  secondaryAllCandles: [],
+  secondaryIndicatorSeries: [],
+  splitRatio: 0.5,
+  secTfPickerOpen: false,
   signalCloseFlash: null,
   // ---- Боевой режим (T-Bank) для экспортированного HTML ----
   // По умолчанию режим тренажёра. Боевой режим включается только явно из меню.
@@ -458,6 +491,110 @@ function aggregateExportCandles(base, targetSec, baseSec, shift){
   }
   return out;
 }
+function secondaryBaseSec(){
+  if(isComposedMode()) return Math.max(1, +state.composedBaseSec||60);
+  const o=currentTfOption(); return Math.max(1, +(o&&o.sec)||300);
+}
+function secondaryBaseCandles(){
+  if(isComposedMode()) return composedBaseCandles();
+  const t=tfData(); return t&&Array.isArray(t.candles)?t.candles:[];
+}
+function secondaryTfOptionsForSec(sec){
+  const tfs = sec && Array.isArray(sec.timeframes) ? sec.timeframes.slice().sort((a,b)=>a.sec-b.sec) : [];
+  const base=secondaryBaseSec();
+  const out=[]; const seen=new Set();
+  for(const tf of tfs){
+    const tfSec=Number(tf.sec||0);
+    if(tfSec>base && tfSec%base===0 && !seen.has(tfSec)){
+      seen.add(tfSec);
+      out.push({key:'sec:'+tfSec, sec:tfSec, label:String(tf.tf||('TF '+tf.id))+' (x'+Math.round(tfSec/base)+')'});
+    }
+  }
+  return out;
+}
+function secondaryAll(){
+  if(!state.secondaryTfSec) return [];
+  return aggregateExportCandles(secondaryBaseCandles(), state.secondaryTfSec, secondaryBaseSec(), 0);
+}
+function secondaryCandles(){
+  const all=secondaryAll();
+  const n=Math.max(0, Math.min(all.length, state.secondaryVisibleCount||0));
+  const out=all.slice(0,n).map(c=>c.slice());
+  const price=curPrice();
+  if(out.length && price!=null) out[out.length-1][4]=price;
+  return out;
+}
+function syncSecondaryVisible(){
+  if(!state.secondaryTfSec){ state.secondaryVisibleCount=0; return; }
+  const srcCount=isComposedMode() ? (+state.baseVisibleCount||0) : (+state.visibleCount||0);
+  const srcSec=isComposedMode() ? Math.max(1,+state.composedBaseSec||60) : secondaryBaseSec();
+  const n=Math.floor(srcCount*srcSec/Math.max(1,state.secondaryTfSec));
+  state.secondaryVisibleCount=Math.max(0, Math.min(secondaryAll().length, n));
+}
+function secondaryLabel(){
+  if(!state.secondaryTfKey) return '—';
+  const o=secondaryTfOptionsForSec(secData()).find(x=>x.key===state.secondaryTfKey);
+  return o ? o.label : String(state.secondaryTfKey);
+}
+function syncSecondarySelection(){
+  const opts=secondaryTfOptionsForSec(secData());
+  const cur=opts.find(o=>o.key===state.secondaryTfKey);
+  if(!cur){ state.secondaryTfKey=''; state.secondaryTfSec=null; }
+  else state.secondaryTfSec=cur.sec;
+}
+function refreshSecondary(){
+  syncSecondaryVisible();
+  rebuildSecondaryIndicators();
+}
+function changeSecondaryTf(key){
+  const k=String(key||'');
+  if(k===String(state.secondaryTfKey||'')) return;
+  closePickers();
+  if(!k){
+    state.secondaryTfKey=''; state.secondaryTfSec=null;
+    state.secondaryVisibleCount=0; state.secondaryIndicatorSeries=[];
+    render(); return;
+  }
+  const opt=secondaryTfOptionsForSec(secData()).find(o=>o.key===k);
+  if(!opt) return;
+  state.secondaryTfKey=opt.key; state.secondaryTfSec=opt.sec;
+  refreshSecondary(); render();
+}
+function openSecondaryTfPicker(){
+  state.secTfPickerOpen=true; state.tfPickerOpen=false; state.paperPickerOpen=false; syncPickers();
+}
+function syncSplit(){
+  const wrap=document.getElementById('splitWrap'); if(!wrap) return;
+  const on=!!state.secondaryTfSec;
+  wrap.classList.toggle('on', on);
+  const p=document.getElementById('panePrimary'), q=document.getElementById('paneSecondary'), d=document.getElementById('splitDivider');
+  if(p){ p.style.flex=(on?state.splitRatio:1)+' 1 0%'; p.style.order=state.reversed?'3':'1'; }
+  if(d) d.style.order='2';
+  if(q){ q.style.flex=(1-state.splitRatio)+' 1 0%'; q.style.order=state.reversed?'1':'3'; }
+  const pl=document.getElementById('primaryLabel'), sl=document.getElementById('secondaryLabel');
+  if(pl) pl.textContent=tfLabel();
+  if(sl) sl.textContent=on?secondaryLabel():'';
+  const cw=document.getElementById('secCountWrap'); if(cw) cw.style.display=on?'':'none';
+  const cc=document.getElementById('secCount'); if(cc) cc.textContent=state.secondaryVisibleCount+'/'+secondaryAll().length;
+}
+function startSplitDrag(ev){
+  if(!state.secondaryTfSec) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const wrap=document.getElementById('splitWrap'); if(!wrap) return;
+  const rect=wrap.getBoundingClientRect(); const startX=ev.clientX; const start=state.splitRatio;
+  const move=e=>{
+    state.splitRatio=Math.max(0.2, Math.min(0.8, start+(e.clientX-startX)/Math.max(1,rect.width)));
+    syncSplit(); drawChartAll();
+  };
+  const up=()=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);
+    window.removeEventListener('pointercancel',up);
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',up);
+  window.addEventListener('pointercancel',up);
+}
 function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number.isFinite(f)||f<=0) return 0.1; return Math.min(1,f); }
 /**
  * Order sizing semantics (agreed 2026-12):
@@ -482,7 +619,8 @@ function leverageTitle(lev){
   return l+'x · ' + pct.toFixed(0) + '% депозита';
 }
 function canTradeNow(){
-  if(state.pending || curPrice()==null) return false;
+  if(curPrice()==null) return false;
+  if(state.pending && state.position==='flat') return false;
   if(state.battleMode) return !state.battleBusy;
   return state.started && !state.finished;
 }
@@ -701,6 +839,7 @@ function startBattlePoll(){
 }
 function curDt(){ const c=curC(); return c?c[0]:null; }
 function fmtMoney(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2); }
+function fmtBalance(v){ if(v==null||!Number.isFinite(v)) return '—'; return (+v).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function fmtPct(v){ if(v==null||!Number.isFinite(v)) return '—'; const n=+v; return (n>0?'+':'')+n.toFixed(2)+'%'; }
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmtPrice(v){ const n=+v; if(!Number.isFinite(n)) return '-'; return n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:6}); }
@@ -823,17 +962,19 @@ const IND_DEFS=[
 const IND_PALETTE=['#2563eb','#f59e0b','#8b5cf6','#06b6d4','#22c55e','#ef4444','#3b82f6','#ec4899','#14b8a6','#84cc16'];
 let indColorIdx=(DATA.defaultIndicators||[]).length;
 function shiftColor(hex,amount){ const m=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex||''); if(!m) return hex||'#2563eb'; const clamp=n=>Math.max(0,Math.min(255,n)); const r=clamp(parseInt(m[1],16)+amount); const g=clamp(parseInt(m[2],16)+amount); const b=clamp(parseInt(m[3],16)+amount); return '#'+r.toString(16).padStart(2,'0')+g.toString(16).padStart(2,'0')+b.toString(16).padStart(2,'0'); }
-function candleCloses(){ return candles().map(c=>+c[4]); }
+let indSourceCandles=null;
+function indCandles(){ return indSourceCandles || candles(); }
+function candleCloses(){ return indCandles().map(c=>+c[4]); }
 function smaArr(closes,period){ const out=new Array(closes.length).fill(null); let sum=0; for(let i=0;i<closes.length;i++){ sum+=closes[i]; if(i>=period) sum-=closes[i-period]; if(i>=period-1) out[i]=sum/period; } return out; }
 function emaArr(closes,period){ const out=new Array(closes.length).fill(null); if(closes.length<period) return out; const k=2/(period+1); let ema=0; for(let i=0;i<period;i++) ema+=closes[i]; ema/=period; out[period-1]=ema; for(let i=period;i<closes.length;i++){ ema=closes[i]*k+ema*(1-k); out[i]=ema; } return out; }
 function wmaArr(closes,period){ const out=new Array(closes.length).fill(null); const denom=period*(period+1)/2; for(let i=period-1;i<closes.length;i++){ let sum=0; for(let j=0;j<period;j++) sum+=closes[i-period+1+j]*(j+1); out[i]=sum/denom; } return out; }
 function hmaArr(closes,period){ const n2=Math.max(2,Math.floor(period/2)); const sqN=Math.max(2,Math.round(Math.sqrt(period))); const wmaN=wmaArr(closes,period); const wmaN2=wmaArr(closes,n2); const diff=new Array(closes.length).fill(null); for(let i=0;i<closes.length;i++){ if(wmaN[i]!=null && wmaN2[i]!=null) diff[i]=2*wmaN2[i]-wmaN[i]; } const out=new Array(closes.length).fill(null); const denom=sqN*(sqN+1)/2; for(let i=sqN-1;i<diff.length;i++){ let ok=true,sum=0; for(let j=0;j<sqN;j++){ const v=diff[i-sqN+1+j]; if(v==null){ok=false;break;} sum+=v*(j+1); } if(ok) out[i]=sum/denom; } return out; }
-function vwapArr(){ const c=candles(); const out=new Array(c.length).fill(null); let cumPV=0,cumV=0; for(let i=0;i<c.length;i++){ const tp=(+c[i][2]+ +c[i][3]+ +c[i][4])/3; const vol=Math.max(0,+c[i][5]||0); cumPV+=tp*vol; cumV+=vol; if(cumV>0) out[i]=cumPV/cumV; } return out; }
+function vwapArr(){ const c=indCandles(); const out=new Array(c.length).fill(null); let cumPV=0,cumV=0; for(let i=0;i<c.length;i++){ const tp=(+c[i][2]+ +c[i][3]+ +c[i][4])/3; const vol=Math.max(0,+c[i][5]||0); cumPV+=tp*vol; cumV+=vol; if(cumV>0) out[i]=cumPV/cumV; } return out; }
 function bbArr(closes,period,mult){ const mid=smaArr(closes,period); const upper=new Array(closes.length).fill(null); const lower=new Array(closes.length).fill(null); for(let i=period-1;i<closes.length;i++){ let sumSq=0; const mean=mid[i]; if(mean==null) continue; for(let j=i-period+1;j<=i;j++){ const d=closes[j]-mean; sumSq+=d*d; } const std=Math.sqrt(sumSq/period); upper[i]=mean+mult*std; lower[i]=mean-mult*std; } return {middle:mid,upper,lower}; }
-function donchArr(period){ const c=candles(); const upper=new Array(c.length).fill(null), lower=new Array(c.length).fill(null), middle=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let hi=-Infinity,lo=Infinity; for(let j=i-period+1;j<=i;j++){ hi=Math.max(hi,+c[j][2]); lo=Math.min(lo,+c[j][3]); } upper[i]=hi; lower[i]=lo; middle[i]=(hi+lo)/2; } return {middle,upper,lower}; }
+function donchArr(period){ const c=indCandles(); const upper=new Array(c.length).fill(null), lower=new Array(c.length).fill(null), middle=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let hi=-Infinity,lo=Infinity; for(let j=i-period+1;j<=i;j++){ hi=Math.max(hi,+c[j][2]); lo=Math.min(lo,+c[j][3]); } upper[i]=hi; lower[i]=lo; middle[i]=(hi+lo)/2; } return {middle,upper,lower}; }
 function keltnerArr(period,mult,atrPeriod){ const closes=candleCloses(); const mid=emaArr(closes,period); const atr=atrArr(atrPeriod||period); const m=mult==null?2:mult; const upper=new Array(closes.length).fill(null), lower=new Array(closes.length).fill(null), slope=new Array(closes.length).fill(null); for(let i=0;i<closes.length;i++){ if(mid[i]==null||atr[i]==null) continue; upper[i]=mid[i]+m*atr[i]; lower[i]=mid[i]-m*atr[i]; const j=i-period; if(j>=0 && mid[j]!=null && atr[i]!==0){ slope[i]=Math.atan2(mid[i]-mid[j], period*atr[i])*180/Math.PI; } } return {middle:mid,upper,lower,slope}; }
 function polyInv(src){ const n=src.length; const a=src.map((row,i)=>row.concat(Array.from({length:n},(_,j)=>i===j?1:0))); for(let col=0;col<n;col++){ let piv=col; for(let row=col+1;row<n;row++) if(Math.abs(a[row][col])>Math.abs(a[piv][col])) piv=row; if(Math.abs(a[piv][col])<1e-12) return null; const t=a[col]; a[col]=a[piv]; a[piv]=t; const pv=a[col][col]; for(let cc=0;cc<2*n;cc++) a[col][cc]/=pv; for(let row=0;row<n;row++){ if(row===col) continue; const f=a[row][col]; if(f===0) continue; for(let cc=0;cc<2*n;cc++) a[row][cc]-=f*a[col][cc]; } } return a.map(row=>row.slice(n)); }
-function polyAtr(period){ const c=candles(); const out=new Array(c.length).fill(null); const lp=Math.max(1,Math.floor(period)||1); if(c.length<2) return out; let atr=0; for(let i=1;i<c.length;i++){ const tr=Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-+c[i-1][4]), Math.abs(+c[i][3]-+c[i-1][4])); if(lp===1){ atr=tr; } else if(i<lp){ atr+=tr; if(i===lp-1) atr/=lp; } else { atr=(atr*(lp-1)+tr)/lp; } if(i>=lp-1) out[i]=atr; } return out; }
+function polyAtr(period){ const c=indCandles(); const out=new Array(c.length).fill(null); const lp=Math.max(1,Math.floor(period)||1); if(c.length<2) return out; let atr=0; for(let i=1;i<c.length;i++){ const tr=Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-+c[i-1][4]), Math.abs(+c[i][3]-+c[i-1][4])); if(lp===1){ atr=tr; } else if(i<lp){ atr+=tr; if(i===lp-1) atr/=lp; } else { atr=(atr*(lp-1)+tr)/lp; } if(i>=lp-1) out[i]=atr; } return out; }
 function polyArr(degree,period,atrPeriod,widthK){ const closes=candleCloses(); const d=Math.max(1,Math.min(3,Math.round(+degree||2))); const n=Math.max(d+1,Math.floor(+period||20)); const ap=Math.max(1,Math.floor(+atrPeriod||20)); const k=Math.max(0,widthK==null?2.75:+widthK); const m=d+1; const center=(n-1)/2; const xs=new Array(n); for(let j=0;j<n;j++) xs[j]=j-center; const mat=[]; for(let r=0;r<m;r++){ const row=new Array(m).fill(0); for(let cc=0;cc<m;cc++){ let s=0; for(let j=0;j<n;j++) s+=Math.pow(xs[j],r+cc); row[cc]=s; } mat.push(row); } const inv=polyInv(mat); const middle=new Array(closes.length).fill(null), upper=new Array(closes.length).fill(null), lower=new Array(closes.length).fill(null), slope=new Array(closes.length).fill(null), c=new Array(closes.length).fill(null); if(!inv) return {middle,upper,lower,slope,c}; const atr=polyAtr(ap); const powEnd=[]; powEnd[0]=1; for(let p=1;p<m;p++) powEnd[p]=powEnd[p-1]*xs[n-1]; const rhs=new Array(m).fill(0), coef=new Array(m).fill(0); const calcStart=Math.max(n,ap)-1; const midAt=new Array(closes.length).fill(null); for(let i=calcStart;i<closes.length;i++){ if(atr[i]==null) continue; const winStart=i-n+1; for(let p=0;p<m;p++){ let s=0; for(let j=0;j<n;j++) s+=Math.pow(xs[j],p)*closes[winStart+j]; rhs[p]=s; } for(let p=0;p<m;p++){ let s=0; for(let q=0;q<m;q++) s+=inv[p][q]*rhs[q]; coef[p]=s; } let yHat=0; for(let p=0;p<m;p++) yHat+=coef[p]*powEnd[p]; midAt[i]=yHat; middle[i]=yHat; upper[i]=yHat+k*atr[i]; lower[i]=yHat-k*atr[i]; c[i]=coef[d]; const j=i-n; if(j>=calcStart&&midAt[j]!=null&&atr[i]!==0) slope[i]=Math.atan2(yHat-midAt[j],n*atr[i])*180/Math.PI; } return {middle,upper,lower,slope,c}; }
 function polyLabel(ind){ return 'POLY('+(+ind.degree||2)+','+(+ind.period||20)+',atr'+(+ind.atrPeriod||20)+',k'+(ind.widthK==null?2.75:+ind.widthK)+')'; }
 function trigArr(degree,period,atrPeriod,widthK){ const closes=candleCloses(); const d=Math.max(1,Math.min(5,Math.round(+degree||2))); const n=Math.max(d*2+1,Math.floor(+period||20)); const ap=Math.max(1,Math.floor(+atrPeriod||20)); const k=Math.max(0,widthK==null?2.0:+widthK); const middle=new Array(closes.length).fill(null), upper=new Array(closes.length).fill(null), lower=new Array(closes.length).fill(null), slope=new Array(closes.length).fill(null), cOut=new Array(closes.length).fill(null); const atr=polyAtr(ap); const midAt=new Array(closes.length).fill(null); const calcStart=Math.max(n,ap)-1; for(let i=calcStart;i<closes.length;i++){ if(atr[i]==null) continue; const winStart=i-n+1; let a0=0; for(let j=0;j<n;j++) a0+=closes[winStart+j]; a0/=n; let yHat=a0, top=0; for(let h=1;h<=d;h++){ let ak=0,bk=0; for(let j=0;j<n;j++){ const y=closes[winStart+j]; const arg=2*Math.PI*h*j/n; ak+=y*Math.cos(arg); bk+=y*Math.sin(arg); } ak=2*ak/n; bk=2*bk/n; const argEnd=2*Math.PI*h*(n-1)/n; yHat+=ak*Math.cos(argEnd)+bk*Math.sin(argEnd); if(h===d) top=Math.sqrt(ak*ak+bk*bk); } midAt[i]=yHat; middle[i]=yHat; upper[i]=yHat+k*atr[i]; lower[i]=yHat-k*atr[i]; cOut[i]=top; const j=i-n; if(j>=calcStart&&midAt[j]!=null&&atr[i]!==0) slope[i]=Math.atan2(yHat-midAt[j],n*atr[i])*180/Math.PI; } return {middle,upper,lower,slope,c:cOut}; }
@@ -842,15 +983,16 @@ function rsiArr(closes,period){ const out=new Array(closes.length).fill(null); i
 function emaFromArr(values,period){ const out=new Array(values.length).fill(null); const idx=[]; for(let i=0;i<values.length;i++) if(values[i]!=null) idx.push(i); if(idx.length<period) return out; const k=2/(period+1); let ema=0; for(let i=0;i<period;i++) ema+=values[idx[i]]; ema/=period; out[idx[period-1]]=ema; for(let i=period;i<idx.length;i++){ ema=values[idx[i]]*k+ema*(1-k); out[idx[i]]=ema; } return out; }
 function smaFromArr(values,period){ const out=new Array(values.length).fill(null); const idx=[]; for(let i=0;i<values.length;i++) if(values[i]!=null) idx.push(i); let sum=0; for(let i=0;i<idx.length;i++){ sum+=values[idx[i]]; if(i>=period) sum-=values[idx[i-period]]; if(i>=period-1) out[idx[i]]=sum/period; } return out; }
 function macdArr(closes,fast,slow,signal){ const ef=emaArr(closes,fast), es=emaArr(closes,slow); const macd=new Array(closes.length).fill(null); for(let i=0;i<closes.length;i++){ if(ef[i]!=null && es[i]!=null) macd[i]=ef[i]-es[i]; } const sig=emaFromArr(macd,signal); const hist=new Array(closes.length).fill(null); for(let i=0;i<closes.length;i++){ if(macd[i]!=null && sig[i]!=null) hist[i]=macd[i]-sig[i]; } return {macd,signal:sig,hist}; }
-function stochArr(period,dPeriod,smooth){ const c=candles(); const rawK=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let hi=-Infinity,lo=Infinity; for(let j=i-period+1;j<=i;j++){ hi=Math.max(hi,+c[j][2]); lo=Math.min(lo,+c[j][3]); } const denom=hi-lo; rawK[i]=denom===0?50:((+c[i][4]-lo)/denom)*100; } const k=smooth>1?smaFromArr(rawK,smooth):rawK; const d=smaFromArr(k,Math.max(2,dPeriod)); return {k,d}; }
-function atrArr(period){ const c=candles(); const tr=new Array(c.length).fill(null); for(let i=1;i<c.length;i++){ const prev=+c[i-1][4]; tr[i]=Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-prev), Math.abs(+c[i][3]-prev)); } const out=new Array(c.length).fill(null); const idx=[]; for(let i=0;i<tr.length;i++) if(tr[i]!=null) idx.push(i); if(idx.length<period) return out; let atr=0; for(let i=0;i<period;i++) atr+=tr[idx[i]]; atr/=period; out[idx[period-1]]=atr; for(let i=period;i<idx.length;i++){ atr=(atr*(period-1)+tr[idx[i]])/period; out[idx[i]]=atr; } return out; }
-function cciArr(period){ const c=candles(); const out=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let sum=0; const tps=[]; for(let j=i-period+1;j<=i;j++){ const tp=(+c[j][2]+ +c[j][3]+ +c[j][4])/3; tps.push(tp); sum+=tp; } const mean=sum/period; let md=0; for(const tp of tps) md+=Math.abs(tp-mean); md/=period; const tp=tps[tps.length-1]; out[i]=md===0?0:(tp-mean)/(0.015*md); } return out; }
-function adxArr(period){ const c=candles(); const n=c.length; const out={adx:new Array(n).fill(null),pdi:new Array(n).fill(null),mdi:new Array(n).fill(null)}; if(n<period+2) return out; const trs=[],plusDm=[],minusDm=[],dts=[]; for(let i=1;i<n;i++){ const up=+c[i][2]-+c[i-1][2]; const dn=+c[i-1][3]-+c[i][3]; plusDm.push(up>dn&&up>0?up:0); minusDm.push(dn>up&&dn>0?dn:0); trs.push(Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-+c[i-1][4]), Math.abs(+c[i][3]-+c[i-1][4]))); dts.push(i); } const rma=(arr,per)=>{ const res=[]; let sum=0; for(let i=0;i<arr.length;i++){ if(i<per){ sum+=arr[i]; if(i===per-1){ sum/=per; res.push(sum); } continue; } sum=(sum*(per-1)+arr[i])/per; res.push(sum); } return res; }; const atr=rma(trs,period), pDm=rma(plusDm,period), mDm=rma(minusDm,period); const offset=period-1; const dx=[],pdi=[],mdi=[],pdiIdx=[]; for(let i=0;i<atr.length;i++){ const a=atr[i]; const pv=a===0?0:(100*pDm[i])/a; const mv=a===0?0:(100*mDm[i])/a; const sum=pv+mv; dx.push(sum===0?0:(100*Math.abs(pv-mv))/sum); const idx=dts[i+offset]; pdi.push(pv); mdi.push(mv); pdiIdx.push(idx); } const adxVals=rma(dx,period); const adxOff=period-1; for(let i=0;i<pdi.length;i++){ out.pdi[pdiIdx[i]]=pdi[i]; out.mdi[pdiIdx[i]]=mdi[i]; } for(let i=0;i<adxVals.length;i++){ out.adx[pdiIdx[i+adxOff]]=adxVals[i]; } return out; }
+function stochArr(period,dPeriod,smooth){ const c=indCandles(); const rawK=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let hi=-Infinity,lo=Infinity; for(let j=i-period+1;j<=i;j++){ hi=Math.max(hi,+c[j][2]); lo=Math.min(lo,+c[j][3]); } const denom=hi-lo; rawK[i]=denom===0?50:((+c[i][4]-lo)/denom)*100; } const k=smooth>1?smaFromArr(rawK,smooth):rawK; const d=smaFromArr(k,Math.max(2,dPeriod)); return {k,d}; }
+function atrArr(period){ const c=indCandles(); const tr=new Array(c.length).fill(null); for(let i=1;i<c.length;i++){ const prev=+c[i-1][4]; tr[i]=Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-prev), Math.abs(+c[i][3]-prev)); } const out=new Array(c.length).fill(null); const idx=[]; for(let i=0;i<tr.length;i++) if(tr[i]!=null) idx.push(i); if(idx.length<period) return out; let atr=0; for(let i=0;i<period;i++) atr+=tr[idx[i]]; atr/=period; out[idx[period-1]]=atr; for(let i=period;i<idx.length;i++){ atr=(atr*(period-1)+tr[idx[i]])/period; out[idx[i]]=atr; } return out; }
+function cciArr(period){ const c=indCandles(); const out=new Array(c.length).fill(null); for(let i=period-1;i<c.length;i++){ let sum=0; const tps=[]; for(let j=i-period+1;j<=i;j++){ const tp=(+c[j][2]+ +c[j][3]+ +c[j][4])/3; tps.push(tp); sum+=tp; } const mean=sum/period; let md=0; for(const tp of tps) md+=Math.abs(tp-mean); md/=period; const tp=tps[tps.length-1]; out[i]=md===0?0:(tp-mean)/(0.015*md); } return out; }
+function adxArr(period){ const c=indCandles(); const n=c.length; const out={adx:new Array(n).fill(null),pdi:new Array(n).fill(null),mdi:new Array(n).fill(null)}; if(n<period+2) return out; const trs=[],plusDm=[],minusDm=[],dts=[]; for(let i=1;i<n;i++){ const up=+c[i][2]-+c[i-1][2]; const dn=+c[i-1][3]-+c[i][3]; plusDm.push(up>dn&&up>0?up:0); minusDm.push(dn>up&&dn>0?dn:0); trs.push(Math.max(+c[i][2]-+c[i][3], Math.abs(+c[i][2]-+c[i-1][4]), Math.abs(+c[i][3]-+c[i-1][4]))); dts.push(i); } const rma=(arr,per)=>{ const res=[]; let sum=0; for(let i=0;i<arr.length;i++){ if(i<per){ sum+=arr[i]; if(i===per-1){ sum/=per; res.push(sum); } continue; } sum=(sum*(per-1)+arr[i])/per; res.push(sum); } return res; }; const atr=rma(trs,period), pDm=rma(plusDm,period), mDm=rma(minusDm,period); const offset=period-1; const dx=[],pdi=[],mdi=[],pdiIdx=[]; for(let i=0;i<atr.length;i++){ const a=atr[i]; const pv=a===0?0:(100*pDm[i])/a; const mv=a===0?0:(100*mDm[i])/a; const sum=pv+mv; dx.push(sum===0?0:(100*Math.abs(pv-mv))/sum); const idx=dts[i+offset]; pdi.push(pv); mdi.push(mv); pdiIdx.push(idx); } const adxVals=rma(dx,period); const adxOff=period-1; for(let i=0;i<pdi.length;i++){ out.pdi[pdiIdx[i]]=pdi[i]; out.mdi[pdiIdx[i]]=mdi[i]; } for(let i=0;i<adxVals.length;i++){ out.adx[pdiIdx[i+adxOff]]=adxVals[i]; } return out; }
 function rocArr(closes,period){ const out=new Array(closes.length).fill(null); for(let i=period;i<closes.length;i++){ const prev=closes[i-period]; if(prev!==0) out[i]=((closes[i]-prev)/prev)*100; } return out; }
-function obvArr(){ const c=candles(); const out=new Array(c.length).fill(null); if(!c.length) return out; let obv=0; out[0]=0; for(let i=1;i<c.length;i++){ const vol=Math.max(0,+c[i][5]||0); if(+c[i][4]>+c[i-1][4]) obv+=vol; else if(+c[i][4]<+c[i-1][4]) obv-=vol; out[i]=obv; } return out; }
-function mfiArr(period){ const c=candles(); const out=new Array(c.length).fill(null); if(c.length<period+1) return out; const tp=i=>(+c[i][2]+ +c[i][3]+ +c[i][4])/3; for(let i=period;i<c.length;i++){ let pos=0,neg=0; for(let j=i-period+1;j<=i;j++){ const t=tp(j), pt=tp(j-1); const flow=t*Math.max(0,+c[j][5]||0); if(t>pt) pos+=flow; else if(t<pt) neg+=flow; } out[i]=neg===0?100:100-100/(1+pos/neg); } return out; }
+function obvArr(){ const c=indCandles(); const out=new Array(c.length).fill(null); if(!c.length) return out; let obv=0; out[0]=0; for(let i=1;i<c.length;i++){ const vol=Math.max(0,+c[i][5]||0); if(+c[i][4]>+c[i-1][4]) obv+=vol; else if(+c[i][4]<+c[i-1][4]) obv-=vol; out[i]=obv; } return out; }
+function mfiArr(period){ const c=indCandles(); const out=new Array(c.length).fill(null); if(c.length<period+1) return out; const tp=i=>(+c[i][2]+ +c[i][3]+ +c[i][4])/3; for(let i=period;i<c.length;i++){ let pos=0,neg=0; for(let j=i-period+1;j<=i;j++){ const t=tp(j), pt=tp(j-1); const flow=t*Math.max(0,+c[j][5]||0); if(t>pt) pos+=flow; else if(t<pt) neg+=flow; } out[i]=neg===0?100:100-100/(1+pos/neg); } return out; }
 
-function rebuildIndicators(){
+function computeIndicators(source){
+  indSourceCandles=source||null;
   const closes=candleCloses();
   const out=[];
   for(const ind of state.indicators){
@@ -881,8 +1023,17 @@ function rebuildIndicators(){
       case 'MFI': out.push(mk('VALUE',label,ind.color,mfiArr(period),false)); break;
     }
   }
-  state.indicatorSeries=out;
+  indSourceCandles=null;
+  return out;
+}
+function rebuildSecondaryIndicators(){
+  if(!state.secondaryTfSec){ state.secondaryIndicatorSeries=[]; return; }
+  state.secondaryIndicatorSeries=computeIndicators(secondaryCandles());
+}
+function rebuildIndicators(){
+  state.indicatorSeries=computeIndicators(null);
   renderIndicatorChips();
+  rebuildSecondaryIndicators();
 }
 
 function renderIndicatorChips(){
@@ -1455,7 +1606,7 @@ function toggleIndPanel(){
   const w=document.getElementById('indWrap'); if(w) w.classList.toggle('open', !!state.indOpen);
   const b=document.getElementById('indToggleBtn'); if(b) b.textContent = state.indOpen ? 'Скрыть индикаторы' : 'Показать индикаторы';
 }
-function closePickers(){ state.paperPickerOpen=false; state.tfPickerOpen=false; syncPickers(); }
+function closePickers(){ state.paperPickerOpen=false; state.tfPickerOpen=false; state.secTfPickerOpen=false; syncPickers(); }
 function syncPickers(){
   const pp=document.getElementById('paperPicker');
   const tp=document.getElementById('tfPicker');
@@ -1463,6 +1614,8 @@ function syncPickers(){
   const tv=document.getElementById('widgetTfValue');
   if(pv) pv.textContent = secName();
   if(tv) tv.textContent = tfLabel();
+  const sv=document.getElementById('widgetSecTfValue');
+  if(sv) sv.textContent = secondaryLabel();
   if(pp){
     pp.classList.toggle('open', !!state.paperPickerOpen);
     const list = Array.isArray(DATA.securities) ? DATA.securities : [];
@@ -1476,6 +1629,15 @@ function syncPickers(){
     tp.innerHTML = opts.length ? opts.map(o => '<button type="button" class="'+(String(o.key)===String(state.tfKey)?'active':'')+'" onclick="changeTf(&quot;'+o.key+'&quot;)">'+esc(o.label)+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет таймфреймов</div>';
     positionPicker(tp, document.getElementById('widgetTf'));
   }
+  const sp=document.getElementById('secTfPicker');
+  if(sp){
+    const opts=secondaryTfOptionsForSec(secData());
+    sp.classList.toggle('open', !!state.secTfPickerOpen);
+    sp.innerHTML = opts.length
+      ? '<div class="ml-picker-title">Доп. ТФ (кратный базовому)</div><button type="button" class="'+(!state.secondaryTfKey?'active':'')+'" onclick="changeSecondaryTf(&quot;&quot;)">Не выбран</button>'+opts.map(o => '<button type="button" class="'+(String(o.key)===String(state.secondaryTfKey)?'active':'')+'" onclick="changeSecondaryTf(&quot;'+o.key+'&quot;)">'+esc(o.label)+'</button>').join('')
+      : '<div style="padding:8px;color:#64748b;font-size:12px">Нет кратных таймфреймов</div>';
+    positionPicker(sp, document.getElementById('widgetSecTf'));
+  }
 }
 function positionPicker(picker, anchor){
   if(!picker || !anchor) return;
@@ -1486,12 +1648,13 @@ function positionPicker(picker, anchor){
 }
 function onWidgetClick(ev, kind){
   if(suppressWidgetClick){ ev.preventDefault(); ev.stopPropagation(); return; }
-  if(kind==='paper'){ state.paperPickerOpen=!state.paperPickerOpen; state.tfPickerOpen=false; }
-  if(kind==='tf'){ state.tfPickerOpen=!state.tfPickerOpen; state.paperPickerOpen=false; }
+  if(kind==='paper'){ state.paperPickerOpen=!state.paperPickerOpen; state.tfPickerOpen=false; state.secTfPickerOpen=false; }
+  if(kind==='tf'){ state.tfPickerOpen=!state.tfPickerOpen; state.paperPickerOpen=false; state.secTfPickerOpen=false; }
+  if(kind==='secTf'){ state.secTfPickerOpen=!state.secTfPickerOpen; state.tfPickerOpen=false; state.paperPickerOpen=false; }
   syncPickers();
 }
 function resetMobileView(){
-  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
+  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
     el.style.left=''; el.style.top=''; el.style.right=''; el.style.bottom='';
   });
@@ -1499,7 +1662,8 @@ function resetMobileView(){
   const wAnnual=document.getElementById('widgetAnnual'); if(wAnnual){ wAnnual.style.left='12px'; wAnnual.style.top='84px'; }
   const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='190px'; wPaper.style.top='10px'; }
   const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='190px'; wTf.style.top='84px'; }
-  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='12px'; wCur.style.top='158px'; }
+  const wSec=document.getElementById('widgetSecTf'); if(wSec){ wSec.style.left='190px'; wSec.style.top='158px'; }
+  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='12px'; wCur.style.top='210px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
   toggleMenu(false); syncPickers();
@@ -1508,7 +1672,7 @@ function applySavedWidgetPositions(){
   try{
     const raw=localStorage.getItem(MOBILE_LAYOUT_KEY); if(!raw) return;
     const pos=JSON.parse(raw); if(!pos || typeof pos!=='object') return;
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
       const p=pos[id]; const el=document.getElementById(id);
       if(!p || !el || typeof p.left!=='number' || typeof p.top!=='number') return;
       el.style.left=Math.max(0,p.left)+'px'; el.style.top=Math.max(0,p.top)+'px'; el.style.right='auto'; el.style.bottom='auto';
@@ -1520,7 +1684,7 @@ function persistWidgetPositions(){
     const area=document.getElementById('chartArea'); if(!area) return;
     const ar=area.getBoundingClientRect();
     const pos={};
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetCurrent'].forEach(id=>{
+    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
       const el=document.getElementById(id); if(!el) return;
       const r=el.getBoundingClientRect();
       pos[id]={left:Math.max(0,Math.round(r.left-ar.left)), top:Math.max(0,Math.round(r.top-ar.top))};
@@ -1605,6 +1769,7 @@ function onChartPointerMove(e){
       if(nextBase !== state.baseVisibleCount){
         state.baseVisibleCount = nextBase;
         const agg=candles(); state.visibleCount=agg.length; state.playIndex=state.visibleCount;
+        refreshSecondary();
         maybeExecutePending(); maybeAutoCloseBySignal();
         if(state.baseVisibleCount>=base.length){ state.finished=true; state.playing=false; stopTimer(); }
         else if(state.finished){ state.finished=false; }
@@ -1616,6 +1781,7 @@ function onChartPointerMove(e){
       if(next !== state.visibleCount){
         state.visibleCount = next;
         state.playIndex = state.visibleCount;
+        refreshSecondary();
         const c=t?t.candles:[];
         if(state.position!=='flat' && c[state.visibleCount-1]) maybeAutoCloseBySignal(c[state.visibleCount-1]);
         render();
@@ -1670,6 +1836,7 @@ function applySecurity(resetTf){
     state.composedShift = opt.kind === 'composed' ? (+opt.shift || 0) : 0;
   }
   const subTitle=document.getElementById('subTitle'); if(subTitle) subTitle.textContent = sec.name + ' - ' + (sec.exchangeName||'');
+  syncSecondarySelection();
   syncPickers();
   resetForTf();
 }
@@ -1697,6 +1864,8 @@ function resetForTf(){
   state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
   state.trades=[]; state.totalPnlMoney=0; state.lastPnlMoney=null; state.lastPnlPct=null; state.pending=null; state.markers=[];
   state.signalCloseFlash=null;
+  syncSecondarySelection();
+  refreshSecondary();
   rebuildIndicators();
   render();
 }
@@ -1712,6 +1881,7 @@ function changeTf(tfKey){
   state.baseTfId = opt.kind==='composed' ? opt.baseTfId : null;
   state.composedTargetSec = opt.sec || 300; state.composedBaseSec = opt.baseSec || 60;
   state.composedShift = opt.kind === 'composed' ? (+opt.shift || 0) : 0;
+  syncSecondarySelection();
   closePickers();
   if(state.battleMode){
     stopTimer();
@@ -1795,6 +1965,7 @@ function tick(){
     const agg=candles();
     state.visibleCount = agg.length;
     state.playIndex = state.visibleCount;
+    refreshSecondary();
     maybeExecutePending();
     maybeAutoCloseBySignal();
     if(state.baseVisibleCount>=base.length){ state.playing=false; state.finished=true; stopTimer(); }
@@ -1805,6 +1976,7 @@ function tick(){
   if(state.visibleCount>=c.length){ state.playing=false; state.finished=true; stopTimer(); render(); return; }
   state.visibleCount++;
   state.playIndex = state.visibleCount;
+  refreshSecondary();
   maybeExecutePending();
   maybeAutoCloseBySignal();
   if(state.visibleCount>=c.length){ state.playing=false; state.finished=true; stopTimer(); }
@@ -1861,6 +2033,15 @@ function executeOrder(side,action,dt,price,leverage){
   }
 }
 
+function closeOpenPositionNow(){
+  if(state.position==='flat') return;
+  const dt=curDt(), p=curPrice();
+  if(dt==null||p==null) return;
+  state.pending=null;
+  executeOrder(state.position==='long'?'short':'long','close',dt,p,1);
+  render();
+}
+
 function buy(leverage){
   const levArg = (leverage === undefined || leverage === null || leverage === '') ? 'base' : leverage;
   if(state.battleMode){
@@ -1871,13 +2052,13 @@ function buy(leverage){
     void placeBattleOrder('long', levArg);
     return;
   }
-  if(state.pending) return;
+  if(state.pending && state.position==='flat') return;
   if(!state.started) return;
   const p=curPrice();
   if(p==null) return;
   playTradeSound('buy'); flashTradeBtnOnce('buy');
-  if(state.position==='long'){ scheduleOrder('short','close'); return; }
-  if(state.position==='short'){ return; }
+  // Любая кнопка при открытой позиции закрывает её без задержки.
+  if(state.position!=='flat'){ closeOpenPositionNow(); return; }
   scheduleOrder('long','open',levArg);
 }
 
@@ -1891,13 +2072,12 @@ function sell(leverage){
     void placeBattleOrder('short', levArg);
     return;
   }
-  if(state.pending) return;
+  if(state.pending && state.position==='flat') return;
   if(!state.started) return;
   const p=curPrice();
   if(p==null) return;
   playTradeSound('sell'); flashTradeBtnOnce('sell');
-  if(state.position==='short'){ scheduleOrder('long','close'); return; }
-  if(state.position==='long'){ return; }
+  if(state.position!=='flat'){ closeOpenPositionNow(); return; }
   scheduleOrder('short','open',levArg);
 }
 
@@ -1979,12 +2159,15 @@ function render(){
   const totalMoney=totalPnlMoney();
   const totalPct=totalPnlPct();
   const annual=annualPct();
+  const initialBalance=depositBase();
+  const balance=initialBalance+totalMoney;
+  const balanceDelta=balance-initialBalance;
   const gTotal=document.getElementById('gTotal');
-  if(gTotal){ gTotal.textContent=fmtMoney(totalMoney); gTotal.className='ml-widget-value '+pnlClass(totalMoney); applyPnlWidgetStyle(gTotal, totalMoney, 'money'); }
+  if(gTotal){ gTotal.textContent=fmtBalance(balance); gTotal.className='ml-widget-value '+pnlClass(balanceDelta); applyPnlWidgetStyle(gTotal, balanceDelta, 'money'); }
   const gTotalPct=document.getElementById('gTotalPct');
   if(gTotalPct){
-    gTotalPct.innerHTML = (totalPct==null?'':('<span class="'+pnlClass(totalPct)+'">'+fmtPct(totalPct)+'</span>'));
-    gTotalPct.className = 'ml-widget-sub ' + pnlClass(totalPct);
+    gTotalPct.innerHTML = '<span class="'+pnlClass(totalMoney)+'">Финрез '+fmtMoney(totalMoney)+(totalPct==null?'':' ('+fmtPct(totalPct)+')')+'</span> · <span class="'+pnlClass(annual)+'">% годовых '+fmtPct(annual)+'</span>';
+    gTotalPct.className = 'ml-widget-sub';
   }
   // Текущий финрез: у открытой позиции — по цене текущей свечи; после закрытия — результат последней сделки.
   const curPnl = state.position!=='flat' ? unrealizedMoney() : state.lastPnlMoney;
@@ -2008,28 +2191,26 @@ function render(){
   const u = unrealizedMoney();
   const up = unrealizedPct();
   const unrealText = (u==null ? '-' : fmtMoney(u)) + (up==null ? '' : ' ('+fmtPct(up)+')');
-  // При LONG: "Купить" становится "Закрыть" (закрывает лонг), "Продать" остаётся "Продать" и НЕ закрывает.
-  // При SHORT: наоборот.
-  const buyIsClose = state.position==='long';
-  const sellIsClose = state.position==='short';
-  if(buyBtn){ buyBtn.disabled = buyIsClose ? !canTrade : (state.position==='short' ? true : !canTrade); buyBtn.className='ml-big ml-big-buy' + (buyIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); buyBtn.title = buyIsClose ? 'Закрыть позицию' : ('Купить: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
-  if(sellBtn){ sellBtn.disabled = sellIsClose ? !canTrade : (state.position==='long' ? true : !canTrade); sellBtn.className='ml-big ml-big-sell' + (sellIsClose ? ' ml-big-close ml-big-open-pos' : (hasPos ? ' ml-big-open-pos' : '')); sellBtn.title = sellIsClose ? 'Закрыть позицию' : ('Продать: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
+  // При открытой позиции обе кнопки закрывают её — независимо от стороны.
+  const buyIsClose = hasPos;
+  const sellIsClose = hasPos;
+  if(buyBtn){ buyBtn.disabled = !canTrade; buyBtn.className='ml-big ml-big-buy' + (hasPos ? ' ml-big-close ml-big-open-pos' : ''); buyBtn.title = hasPos ? 'Закрыть текущую позицию' : ('Купить: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
+  if(sellBtn){ sellBtn.disabled = !canTrade; sellBtn.className='ml-big ml-big-sell' + (hasPos ? ' ml-big-close ml-big-open-pos' : ''); sellBtn.title = hasPos ? 'Закрыть текущую позицию' : ('Продать: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
   const menuInfo=document.getElementById('menuPosInfo');
   if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет данных/свечей'); }
   const buyMain=document.getElementById('buyMain'); const sellMain=document.getElementById('sellMain');
   if(buyMain) buyMain.textContent = buyIsClose ? 'ЗАКРЫТЬ' : 'КУПИТЬ';
   if(sellMain) sellMain.textContent = sellIsClose ? 'ЗАКРЫТЬ' : 'ПРОДАТЬ';
-  const holdSub = hasPos ? fmtHold(currentHoldMs(), currentHoldBars()) : null;
   const buySub=document.getElementById('buySub'); const sellSub=document.getElementById('sellSub');
   if(buySub){
-    buySub.textContent = buyIsClose ? unrealText : (state.position==='short' ? (holdSub || leverageTitle('base')) : leverageTitle('base'));
+    buySub.textContent = buyIsClose ? unrealText : leverageTitle('base');
     buySub.style.color = buyIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
     buySub.style.fontWeight = buyIsClose ? '900' : '';
     buySub.style.opacity = buyIsClose ? '1' : '';
     buySub.style.textShadow = buyIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
   }
   if(sellSub){
-    sellSub.textContent = sellIsClose ? unrealText : (state.position==='long' ? (holdSub || leverageTitle('base')) : leverageTitle('base'));
+    sellSub.textContent = sellIsClose ? unrealText : leverageTitle('base');
     sellSub.style.color = sellIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
     sellSub.style.fontWeight = sellIsClose ? '900' : '';
     sellSub.style.opacity = sellIsClose ? '1' : '';
@@ -2119,35 +2300,48 @@ function render(){
   updateCandleTimeBadge();
   renderLeverageButtons();
   syncPickers();
-  drawChart();
+  drawChartAll();
 }
 
-function drawChart(){
-  const canvas=document.getElementById('chart'); if(!canvas) return;
+function drawSecondaryChart(){
+  if(!state.secondaryTfSec) return;
+  drawChart({canvasId:'secondaryChart', all:secondaryAll(), n:state.secondaryVisibleCount,
+    series:state.secondaryIndicatorSeries, reversed:!state.reversed, mono:true, noMarkers:true});
+}
+function drawChartAll(){
+  syncSplit();
+  drawChart();
+  drawSecondaryChart();
+}
+function drawChart(cfg){
+  const canvas=document.getElementById(cfg&&cfg.canvasId?cfg.canvasId:'chart'); if(!canvas) return;
   const wrap=canvas.parentElement; const dpr=Math.max(1,window.devicePixelRatio||1);
   const W=Math.max(300, Math.floor(wrap.clientWidth-2));
   const H=Math.max(260, Math.floor(wrap.clientHeight-2));
   if(canvas.width!==W*dpr||canvas.height!==H*dpr){ canvas.width=W*dpr; canvas.height=H*dpr; canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
   const ctx=canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  const all=allCandlesForMode(); const n=state.visibleCount;
+  const all=cfg&&cfg.all?cfg.all:allCandlesForMode(); const n=cfg?cfg.n:state.visibleCount;
+  const rev=cfg&&cfg.reversed!=null?cfg.reversed:state.reversed;
+  const series=cfg&&cfg.series?cfg.series:state.indicatorSeries;
+  const markers=cfg&&cfg.noMarkers?[]:state.markers;
   ctx.clearRect(0,0,W,H); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
   if(!all.length||n<=0){ ctx.fillStyle='#64748b'; ctx.fillText('Нет данных',20,30); return; }
   const windowSize=140;
   const start=Math.max(0,n-windowSize);
   const slice=all.slice(start,n);
   const axisPad=64, sidePad=10;
-  const left = state.reversed ? axisPad : sidePad;
-  const right = state.reversed ? sidePad : axisPad;
+  const left = rev ? axisPad : sidePad;
+  const right = rev ? sidePad : axisPad;
   const topPad=10, bottomPad=20;
   const cw=W-left-right;
   const xStep=cw/Math.max(1,slice.length);
-  const xIdx=i=>state.reversed?(slice.length-1-i):i;
+  const xIdx=i=>rev?(slice.length-1-i):i;
   const xAt=i=>left+xIdx(i)*xStep+xStep/2;
 
-  const onPriceSeries = state.indicatorSeries.filter(s=>s.onPrice);
+  const onPriceSeries = series.filter(s=>s.onPrice);
   const offPriceGroups = [];
   const offByUid = new Map();
-  for(const s of state.indicatorSeries){ if(s.onPrice) continue; if(!offByUid.has(s.uid)) offByUid.set(s.uid, []); offByUid.get(s.uid).push(s); }
+  for(const s of series){ if(s.onPrice) continue; if(!offByUid.has(s.uid)) offByUid.set(s.uid, []); offByUid.get(s.uid).push(s); }
   for(const [uid, arr] of offByUid) offPriceGroups.push({uid, series:arr});
 
   const nPanes = offPriceGroups.length;
@@ -2173,7 +2367,7 @@ function drawChart(){
   let minP=Infinity,maxP=-Infinity;
   for(const c of slice){ if(+c[3]<minP) minP=+c[3]; if(+c[2]>maxP) maxP=+c[2]; }
   for(const s of onPriceSeries){ const v=s.values; for(let i=start;i<n;i++){ const val=v[i]; if(val!=null){ if(val<minP) minP=val; if(val>maxP) maxP=val; } } }
-  for(const m of state.markers){ if(m.idx>=start && m.idx<n){ if(m.price<minP) minP=m.price; if(m.price>maxP) maxP=m.price; } }
+  for(const m of markers){ if(m.idx>=start && m.idx<n){ if(m.price<minP) minP=m.price; if(m.price>maxP) maxP=m.price; } }
   if(!Number.isFinite(minP)||!Number.isFinite(maxP)||minP===maxP){ minP-=1; maxP+=1; }
   const pad=(maxP-minP)*0.06; minP-=pad; maxP+=pad;
   const yPrice=p=>priceTop+(maxP-p)/(maxP-minP)*priceH;
@@ -2194,10 +2388,15 @@ function drawChart(){
   const bodyW=Math.max(1, Math.min(12, xStep*0.62));
   for(let i=0;i<slice.length;i++){
     const c=slice[i]; const o=+c[1],h=+c[2],l=+c[3],cl=+c[4]; const x=xAt(i);
-    const up=cl>=o; ctx.strokeStyle=up?'#16a34a':'#dc2626'; ctx.fillStyle=up?'#16a34a':'#dc2626';
+    const up=cl>=o;
+    const mono=!!(cfg&&cfg.mono);
+    ctx.strokeStyle=mono?'#111827':(up?'#16a34a':'#dc2626');
+    ctx.fillStyle=mono?(up?'#ffffff':'#111827'):(up?'#16a34a':'#dc2626');
     ctx.beginPath(); ctx.moveTo(x,yPrice(h)); ctx.lineTo(x,yPrice(l)); ctx.stroke();
     const y1=yPrice(o), y2=yPrice(cl); const tB=Math.min(y1,y2), bh=Math.max(1,Math.abs(y2-y1));
-    ctx.fillRect(x-bodyW/2, tB, bodyW, bh);
+    const bx=x-bodyW/2;
+    ctx.fillRect(bx, tB, bodyW, bh);
+    if(mono && up){ ctx.lineWidth=1; ctx.strokeRect(bx, tB, bodyW, bh); }
   }
 
   // on-price indicators
@@ -2208,7 +2407,7 @@ function drawChart(){
   }
 
     // battle mode subtle tint (no watermark text)
-  if(state.battleMode){
+  if(!cfg && state.battleMode){
     ctx.save();
     ctx.fillStyle='rgba(249,115,22,0.04)';
     ctx.fillRect(left, priceTop, cw, priceH);
@@ -2216,7 +2415,7 @@ function drawChart(){
   }
 
   // trade markers
-  for(const m of state.markers){
+  for(const m of markers){
     if(m.idx<start || m.idx>=n) continue;
     const i=m.idx-start; const x=xAt(i); const y=yPrice(m.price);
     const isBuy=m.side==='buy'; const color=isBuy?'#16a34a':'#dc2626';
@@ -2232,7 +2431,7 @@ function drawChart(){
   }
 
   // entry line
-  if(state.position!=='flat' && state.entryPrice!=null){ ctx.strokeStyle=state.position==='long'?'#16a34a':'#dc2626'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(left,yPrice(state.entryPrice)); ctx.lineTo(W-right,yPrice(state.entryPrice)); ctx.stroke(); ctx.setLineDash([]); }
+  if(!cfg && state.position!=='flat' && state.entryPrice!=null){ ctx.strokeStyle=state.position==='long'?'#16a34a':'#dc2626'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(left,yPrice(state.entryPrice)); ctx.lineTo(W-right,yPrice(state.entryPrice)); ctx.stroke(); ctx.setLineDash([]); }
   // last price
   const last=slice[slice.length-1]; if(last){ const y=yPrice(last[4]); ctx.strokeStyle='#64748b'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(W-right,y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle='#111827'; ctx.font='bold 11px Segoe UI,Arial'; if(state.reversed){ ctx.fillRect(0,y-8,left-2,16); ctx.fillStyle='#fff'; ctx.textAlign='right'; ctx.fillText(fmtPrice(last[4]), left-4, y+4); ctx.textAlign='left'; } else { ctx.fillRect(W-right,y-8,64,16); ctx.fillStyle='#fff'; ctx.textAlign='left'; ctx.fillText(fmtPrice(last[4]), W-right+3, y+4); } }
 
@@ -2288,7 +2487,7 @@ function drawChart(){
     for(const s of g.series){ ctx.strokeStyle=s.color; ctx.lineWidth=1.4; ctx.beginPath(); let st=false; for(let i=start;i<n;i++){ const v=s.values[i]; if(v==null) continue; const x=xAt(i-start), y=yP(v); if(!st){ ctx.moveTo(x,y); st=true; } else ctx.lineTo(x,y); } if(st) ctx.stroke(); }
     // labels
     ctx.fillStyle='#0f172a'; ctx.font='bold 11px Segoe UI,Arial';
-    if(state.reversed){ ctx.textAlign='right'; ctx.fillText(fmtPrice(mx), left-4, pTop+10); ctx.fillText(fmtPrice(mn), left-4, pBottom-3); }
+    if(rev){ ctx.textAlign='right'; ctx.fillText(fmtPrice(mx), left-4, pTop+10); ctx.fillText(fmtPrice(mn), left-4, pBottom-3); }
     else { ctx.textAlign='left'; ctx.fillText(fmtPrice(mx), W-right+4, pTop+10); ctx.fillText(fmtPrice(mn), W-right+4, pBottom-3); }
     ctx.textAlign='left';
     let plx=left+4, ply=pTop+11; for(const s of g.series){ ctx.fillStyle=s.color; ctx.fillRect(plx,ply-3,8,3); ctx.fillStyle='#334155'; ctx.font='10px Segoe UI,Arial'; ctx.fillText(s.lineName, plx+11, ply+1); plx += ctx.measureText(s.lineName).width + 22; if(plx>W-right-30){ plx=left+4; ply+=12; } }
