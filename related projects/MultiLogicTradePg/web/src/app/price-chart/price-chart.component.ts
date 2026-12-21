@@ -85,13 +85,16 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() scrubMode = false;
   @Output() scrubBy = new EventEmitter<number>();
   /** Направление графика: false = новые справа, true = новые слева. */
-  chartReversed = false;
+  @Input() chartReversed = false;
+  @Output() chartReversedChange = new EventEmitter<boolean>();
+  /** Монохромные свечи вторичного ТФ: зелёная = белая с чёрной обводкой, красная = чёрная заливка. */
+  @Input() monochromeCandles = false;
 
   toggleChartDirection(event: Event): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.chartReversed === !this.chartReversed) return;
     this.chartReversed = !this.chartReversed;
+    this.chartReversedChange.emit(this.chartReversed);
     this.scheduleRedraw();
   }
 
@@ -1022,8 +1025,13 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
         const high = Number(c.high_price);
         const low = Number(c.low_price);
         const up = close >= open;
-        ctx.strokeStyle = up ? '#16a34a' : '#dc2626';
-        ctx.fillStyle = up ? '#16a34a' : '#dc2626';
+        if (this.monochromeCandles) {
+          ctx.strokeStyle = '#111827';
+          ctx.fillStyle = up ? '#ffffff' : '#111827';
+        } else {
+          ctx.strokeStyle = up ? '#16a34a' : '#dc2626';
+          ctx.fillStyle = up ? '#16a34a' : '#dc2626';
+        }
 
         const yHigh = yScale(high);
         const yLow = yScale(low);
@@ -1036,7 +1044,14 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
         const yClose = yScale(close);
         const top = Math.min(yOpen, yClose);
         const bodyH = Math.max(1, Math.abs(yClose - yOpen));
-        ctx.fillRect(x - cw * 0.35, top, cw * 0.7, bodyH);
+        const bx = x - cw * 0.35;
+        const bw = cw * 0.7;
+        ctx.fillRect(bx, top, bw, bodyH);
+        if (this.monochromeCandles && up) {
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, top, bw, bodyH);
+        }
       });
     }
 

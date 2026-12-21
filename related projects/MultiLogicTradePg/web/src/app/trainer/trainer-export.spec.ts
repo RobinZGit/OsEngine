@@ -162,4 +162,34 @@ describe('trainer-export', () => {
       expect(new RegExp(`function\\s+${fn}\\s*\\(`).test(html)).withContext(fn).toBeTrue();
     }
   });
+
+  it('exports secondary timeframe picker and split chart with monochrome candles', () => {
+    const sec1Candles = mkCandles(40, Date.UTC(2026, 0, 1), 60000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-20T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 2,
+        timeframes: [{ id: 1, tf: '1m', sec: 60 }, { id: 2, tf: '5m', sec: 300 }, { id: 3, tf: '15m', sec: 900 }],
+        byTf: {
+          '1': buildExportTfData(1, '1m', 60, sec1Candles),
+          '2': buildExportTfData(2, '5m', 300, mkCandles(20, Date.UTC(2026, 0, 1), 300000)),
+          '3': buildExportTfData(3, '15m', 900, mkCandles(10, Date.UTC(2026, 0, 1), 900000)),
+        },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+
+    expect(html).toContain('id="widgetSecTf"');
+    expect(html).toContain('id="secTfPicker"');
+    expect(html).toContain('id="splitWrap"');
+    expect(html).toContain('id="secondaryChart"');
+    for (const fn of ['changeSecondaryTf', 'openSecondaryTfPicker', 'startSplitDrag', 'secondaryTfOptionsForSec', 'drawSecondaryChart']) {
+      expect(new RegExp(`function\\s+${fn}\\s*\\(`).test(html)).withContext(fn).toBeTrue();
+    }
+    expect(html).toContain('mono:true');
+    expect(html).toContain('ml-split-divider');
+  });
 });
