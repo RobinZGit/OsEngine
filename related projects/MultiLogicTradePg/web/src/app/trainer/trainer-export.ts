@@ -108,7 +108,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .head-pnl.signal-close-text.signal-close-sl{color:#991b1b;background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.32)}
 .head-pnl.signal-close-text .val{font-size:14px;font-weight:900}
 .chart-card{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative;display:flex;flex-direction:column}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
+.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:static;display:flex;flex-direction:column}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
 .ml-chart-row{display:flex;align-items:stretch;gap:8px;flex:1 1 0;min-height:0;width:100%;overflow:hidden}
 .ml-chart-row .ml-split-wrap{flex:1 1 0%;min-width:0;min-height:0;width:auto !important;height:auto !important;max-width:100%}
 .ml-side-strip{display:flex;flex:0 0 68px;min-width:0;flex-direction:column;padding:6px 4px;box-sizing:border-box;border:2px solid transparent;border-radius:12px;overflow:hidden;position:relative}
@@ -160,7 +160,9 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-widget-sub{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:#64748b;white-space:normal;overflow:visible;text-overflow:clip}
 .ml-widget-sub .pos{color:var(--green)}.ml-widget-sub .neg{color:var(--red)}.ml-widget-sub .flat{color:#64748b}
 .ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left}
-.ml-chart-area{position:relative}
+/* Виджеты/меню позиционируются относительно .page, чтобы их можно было
+   перетаскивать и на нижний ряд кнопок, а не только на область графика. */
+.ml-chart-area{position:static}
 .ml-speedbar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid #e2e8f0;background:#f8fafc}
 .ml-speed{display:flex;align-items:center;gap:8px;min-width:180px;max-width:320px;flex:1 1 220px}
 .ml-speed-label{font-size:11px;font-weight:800;color:#334155;min-width:44px;white-space:nowrap}
@@ -170,21 +172,21 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-start-btn.paused{background:#16a34a;border-color:#15803d;box-shadow:0 4px 10px rgba(22,163,74,.22)}
 .ml-start-btn:disabled{opacity:.45;cursor:default}
 .ml-timebar-info{font-size:12px;color:#475569;font-weight:700;margin-left:auto;white-space:nowrap}
-.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch;padding:8px 10px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:112px}
-.ml-trade-zone{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:112px;border-radius:14px;overflow:hidden;border:2px solid transparent}
+.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:stretch;padding:4px 6px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:56px}
+.ml-trade-zone{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:48px;border-radius:10px;overflow:hidden;border:2px solid transparent}
 .ml-trade-zone-sell{background:rgba(254,226,226,.72);border-color:rgba(220,38,38,.35)}
 .ml-trade-zone-buy{background:rgba(220,252,231,.72);border-color:rgba(22,163,74,.35)}
 .ml-trade-zone-close{background:rgba(255,237,213,.88);border-color:rgba(234,88,12,.45);box-shadow:inset 0 0 0 1px rgba(234,88,12,.18)}
-.ml-zone-label{position:relative;z-index:2;padding:5px 10px 0 10px;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;line-height:1;pointer-events:none;user-select:none}
+.ml-zone-label{position:relative;z-index:2;padding:2px 8px 0 8px;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;line-height:1;pointer-events:none;user-select:none}
 .ml-trade-zone-sell .ml-zone-label{color:#b91c1c}
 .ml-trade-zone-buy .ml-zone-label{color:#15803d}
 .ml-trade-zone-close .ml-zone-label{color:#c2410c}
-.ml-trade-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(20px,2.6vw,34px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;pointer-events:none;user-select:none;line-height:1}
+.ml-trade-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(12px,1.8vw,18px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;pointer-events:none;user-select:none;line-height:1}
 .ml-trade-zone-sell .ml-trade-watermark{color:rgba(220,38,38,.10)}
 .ml-trade-zone-buy .ml-trade-watermark{color:rgba(22,163,74,.10)}
 .ml-trade-zone-close .ml-trade-watermark{color:rgba(234,88,12,.16)}
-.ml-side{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:stretch;flex:1 1 auto;min-width:0;padding:6px}
-.ml-lev{min-width:0;min-height:56px;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.ml-side{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;align-items:stretch;flex:1 1 auto;min-width:0;padding:3px}
+.ml-lev{min-width:0;min-height:26px;padding:1px 2px;border:1px solid transparent;border-radius:7px;font-size:11px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .ml-lev:hover:not(:disabled){filter:brightness(.98)}
 .ml-lev:disabled{opacity:.45;cursor:default}
 .ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#ef4444}
@@ -200,7 +202,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ind-wrap.open{display:block}
 .ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
 @media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;min-height:auto}.ml-trade-zone-sell{grid-column:1}.ml-trade-zone-buy{grid-column:2}}
-@media (max-width:700px){html:not(.ml-rotated) .ml-widget-value{font-size:16px}html:not(.ml-rotated) .ml-speedbar{flex-wrap:wrap}html:not(.ml-rotated) .ml-timebar-info{margin-left:0}html:not(.ml-rotated) .ml-lev{min-height:44px;font-size:13px}html:not(.ml-rotated) .ml-trade-watermark{font-size:20px}}
+@media (max-width:700px){html:not(.ml-rotated) .ml-widget-value{font-size:16px}html:not(.ml-rotated) .ml-speedbar{flex-wrap:wrap}html:not(.ml-rotated) .ml-timebar-info{margin-left:0}html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}html:not(.ml-rotated) .ml-trade-watermark{font-size:12px}}
 @media (orientation:portrait){
   /* Запасной портретный вид на случай, если JS не включил поворот.
      При активном повороте страницы эти переопределения (и фиксация виджетов) не действуют. */
@@ -209,10 +211,10 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
   html:not(.ml-rotated) .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
   html:not(.ml-rotated) .ml-strip-btns{gap:5px;padding-top:18px}
   html:not(.ml-rotated) .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
-  html:not(.ml-rotated) .ml-bottom{gap:6px;padding:6px 6px;min-height:auto}
-  html:not(.ml-rotated) .ml-trade-zone{min-height:70px;padding:5px;border-width:1px}
-  html:not(.ml-rotated) .ml-trade-zone .ml-side{gap:4px}
-  html:not(.ml-rotated) .ml-lev{min-height:50px;font-size:11px}
+  html:not(.ml-rotated) .ml-bottom{gap:4px;padding:3px 4px;min-height:auto}
+  html:not(.ml-rotated) .ml-trade-zone{min-height:38px;padding:3px;border-width:1px}
+  html:not(.ml-rotated) .ml-trade-zone .ml-side{gap:3px;padding:3px}
+  html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}
   html:not(.ml-rotated) .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
   html:not(.ml-rotated) #widgetTotal,html:not(.ml-rotated) #widgetAnnual,html:not(.ml-rotated) #widgetCurrent{left:62px !important}
   html:not(.ml-rotated) #widgetPaper,html:not(.ml-rotated) #widgetTf,html:not(.ml-rotated) #widgetSecTf{right:62px !important}
@@ -264,7 +266,7 @@ html.ml-rotated .ml-menu{width:min(360px,calc(100dvh - 24px));max-height:calc(10
 <div class="page" id="page">
 
 <div class="card chart-card">
-  <div class="ml-chart-area chart-wrap" id="chartArea" style="position:relative">
+  <div class="ml-chart-area chart-wrap" id="chartArea">
     <button class="ml-menu-toggle" onclick="toggleMenu()" title="Меню">⋮</button>
     <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:84px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
       <span class="ml-widget-label">Текущий остаток</span>
@@ -1709,7 +1711,7 @@ function syncPickers(){
 }
 function positionPicker(picker, anchor){
   if(!picker || !anchor) return;
-  const area=document.getElementById('chartArea'); if(!area) return;
+  const area=document.getElementById('page'); if(!area) return;
   const left=Math.max(8, Math.min(Math.max(8, area.clientWidth-picker.offsetWidth-8), anchor.offsetLeft));
   const top=Math.max(8, Math.min(Math.max(8, area.clientHeight-picker.offsetHeight-8), anchor.offsetTop+anchor.offsetHeight+6));
   picker.style.left = left + 'px';
@@ -1740,7 +1742,8 @@ function localPoint(ev, el){
   return { x: ev.clientX - r.left, y: ev.clientY - r.top };
 }
 function clampWidgetsToArea(){
-  const area=document.getElementById('chartArea'); if(!area) return;
+  // Координаты виджетов считаются от .page, поэтому они могут заходить и на нижний ряд кнопок.
+  const area=document.getElementById('page'); if(!area) return;
   const maxW=Math.max(0, area.clientWidth), maxH=Math.max(0, area.clientHeight);
   WIDGET_IDS.forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
@@ -1769,7 +1772,7 @@ function applySavedWidgetPositions(){
   try{
     const raw=localStorage.getItem(MOBILE_LAYOUT_KEY); if(!raw) return;
     const pos=JSON.parse(raw); if(!pos || typeof pos!=='object') return;
-    const area=document.getElementById('chartArea');
+    const area=document.getElementById('page');
     WIDGET_IDS.forEach(id=>{
       const p=pos[id]; const el=document.getElementById(id);
       if(!p || !el || typeof p.left!=='number' || typeof p.top!=='number') return;
@@ -1793,7 +1796,7 @@ function persistWidgetPositions(){
 }
 function startWidgetDrag(ev, id){
   if(ev.button!==undefined && ev.button!==0) return;
-  const el=document.getElementById(id); const area=document.getElementById('chartArea');
+  const el=document.getElementById(id); const area=document.getElementById('page');
   if(!el||!area) return;
   const pe=localPoint(ev, el), pa=localPoint(ev, area);
   widgetDrag={id:(ev.pointerId!==undefined?ev.pointerId:'mouse'), el, area, offsetX:pe.x, offsetY:pe.y, startX:pa.x, startY:pa.y, moved:false};
