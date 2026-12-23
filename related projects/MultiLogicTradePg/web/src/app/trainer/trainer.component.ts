@@ -376,13 +376,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
   mobileMenuOpen = false;
   mobileDetailsOpen = false;
   mobileBlockPickerOpen = false;
-  /** Плечо кнопок быстрой торговли: 1x = базовая доля депозита (по умолчанию 1/10). */
-  /** Leverage ladder: 1x uses the full configured deposit fraction. */
-  readonly leverageOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  /** Sell (left): 1x near center, 10x near edge. Two rows swapped for symmetry with buy. */
-  readonly leverageSellOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
-  /** Buy (right): 1x near center, 10x near edge. Mirrored by CSS direction. */
-  readonly leverageBuyOptions = [2, 1, 4, 3, 6, 5, 8, 7, 10, 9];
+  /** 5 кнопок плеча для каждой стороны: 0.1x, 1x, 2x, 4x, 8x. */
+  readonly leverageOptions = [0.1, 1, 2, 4, 8];
+  readonly leverageSellOptions = [0.1, 1, 2, 4, 8];
+  readonly leverageBuyOptions = [0.1, 1, 2, 4, 8];
   widgetPos: Record<WidgetKey, { x: number; y: number }> = { total: { x: 7, y: 8 }, annual: { x: 7, y: 26 }, paper: { x: 62, y: 8 }, tf: { x: 62, y: 26 }, current: { x: 7, y: 44 }, final: { x: 62, y: 44 } };
   private readonly mobileLayoutKey = 'ml-trainer-mobile-layout-v2';
   mobileTfPickerOpen = false;
@@ -495,11 +492,15 @@ export class TrainerComponent implements OnInit, OnDestroy {
   }
 
     leverageTitle(leverage: number): string {
-    // Semantics (agreed): big Buy/Sell button = base 10% deposit (depositFraction).
-    // Leverage buttons: 1x = 100% deposit, 2x = 200%, etc. (matches standalone export).
-    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
-    const pct = lev * 100;
-    return `${lev}x · ${pct}% депозита`;
+    const lev = Number(leverage) || 0.1;
+    const pct = Math.round(lev * 100);
+    return `Размер входа: ${pct}% депозита (${this.leverageLabel(lev)})`;
+  }
+
+  leverageLabel(leverage: number): string {
+    const lev = Number(leverage) || 0.1;
+    if (Math.abs(lev - 0.1) < 1e-9) return '0.1x';
+    return `${lev}x`;
   }
 
     get chartTimeAtLeft(): boolean {
@@ -800,6 +801,20 @@ export class TrainerComponent implements OnInit, OnDestroy {
       setTimeout(() => { this.suppressWidgetClick = false; }, 0);
     }
     this.widgetDrag = null;
+  }
+
+  async closeBlockPosition(b: TrainerBlock): Promise<void> {
+    if (b.position === 'flat') { b.pendingOrder = null; return; }
+    if (this.battleMode) {
+      await this.placeBattleTrade(b, b.position === 'long' ? 'sell' : 'buy');
+      return;
+    }
+    const price = this.currentPrice(b);
+    const dt = this.currentDt(b);
+    if (price == null || dt == null) return;
+    b.pendingOrder = null;
+    this.closePosition(b, price, dt);
+    this.cdr.markForCheck();
   }
 
   async closeAllPositions(): Promise<void> {
@@ -1340,9 +1355,28 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Минимальный playIndex, при котором оба графика ещё показывают хотя бы одну свечу. */
+  private minVisiblePlayIndex(b: TrainerBlock): number {
+    const composed = !!(b.composed && b.baseAllCandles.length > 0);
+    const total = composed ? b.baseAllCandles.length : b.allCandles.length;
+    if (total === 0) return 0;
+    let min = composed
+      ? Math.max(1, Math.round(b.composed!.targetSec / Math.max(1, b.composed!.baseSec)))
+      : 1;
+    if (b.secondaryTfSec) {
+      const baseSec = composed
+        ? (b.composed!.baseSec || 60)
+        : (this.selectedTfOption?.kind === 'real'
+          ? this.selectedTfOption.sec
+          : (this.timeframes.find(t => t.id === this.timeframeId)?.sec ?? 300));
+      min = Math.max(min, Math.round(b.secondaryTfSec / Math.max(1, baseSec)));
+    }
+    return Math.min(total, Math.max(1, min));
+  }
+
   onReplaySeek(b: TrainerBlock, idx: number): void {
     const total = (b.composed && b.baseAllCandles.length > 0) ? b.baseAllCandles.length : b.allCandles.length;
-    b.playIndex = Math.max(0, Math.min(Number(idx) || 0, total));
+    b.playIndex = Math.max(this.minVisiblePlayIndex(b), Math.min(Number(idx) || 0, total));
     this.syncBlockVisible(b);
     this.rebuildIndicators(b);
     this.cdr.markForCheck();
@@ -1414,7 +1448,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
     const deltaBase = Math.trunc(deltaBars * ratio);
     const step = deltaBase !== 0 ? deltaBase : (deltaBars > 0 ? 1 : -1);
-    const next = Math.max(0, Math.min(total, b.playIndex + step));
+    // Упираемся в границы и ничего не делаем, а не очищаем оба графика.
+    const minPlay = this.minVisiblePlayIndex(b);
+    if ((step < 0 && b.playIndex <= minPlay) || (step > 0 && b.playIndex >= total)) return;
+    const next = Math.max(minPlay, Math.min(total, b.playIndex + step));
     if (next === b.playIndex) return;
     b.playIndex = next;
     this.syncBlockVisible(b);
@@ -1605,8 +1642,9 @@ export class TrainerComponent implements OnInit, OnDestroy {
 
   private leveragedFraction(leverage: number | 'base' = 'base'): number {
     if (leverage === 'base' || leverage === 0) return this.baseOrderFraction();
-    const lev = Math.max(1, Math.min(10, Math.floor(Number(leverage) || 1)));
-    return lev; // 1x => 100% deposit, 2x => 200%, etc. (can be >1)
+    const lev = Number(leverage);
+    if (!Number.isFinite(lev) || lev <= 0) return this.baseOrderFraction();
+    return lev; // 1x => 100% deposit, 0.1x => 10%, 8x => 800%
   }
 
   orderQty(b: TrainerBlock, leverage: number | 'base' = 'base'): number {
@@ -2112,7 +2150,6 @@ export class TrainerComponent implements OnInit, OnDestroy {
   buy(b: TrainerBlock, leverage: number | 'base' = 'base'): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canBuy(b) || price == null || dt == null) return;
-    this.playTradeSound('buy');
     this.flashTradeButton(b, 'buy');
     if (this.battleMode) {
       const dir = b.position !== 'flat' ? (b.position === 'long' ? 'sell' : 'buy') : 'buy';
@@ -2127,7 +2164,6 @@ export class TrainerComponent implements OnInit, OnDestroy {
   sell(b: TrainerBlock, leverage: number | 'base' = 'base'): void {
     const price = this.currentPrice(b); const dt = this.currentDt(b);
     if (!this.canSell(b) || price == null || dt == null) return;
-    this.playTradeSound('sell');
     this.flashTradeButton(b, 'sell');
     if (this.battleMode) {
       const dir = b.position !== 'flat' ? (b.position === 'long' ? 'sell' : 'buy') : 'sell';
@@ -2249,7 +2285,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }
   }
 
-  private playTradeSound(kind: 'buy' | 'sell'): void {
+  private playTradeSound(kind: 'buy' | 'sell' | 'close'): void {
     try {
       const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
       if (!Ctx) return;
@@ -2257,7 +2293,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.value = kind === 'buy' ? 880 : 520;
+      osc.frequency.value = kind === 'buy' ? 880 : kind === 'sell' ? 520 : 660;
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
@@ -2291,6 +2327,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     }, 1400);
   }
   private openPosition(b: TrainerBlock, side: 'long' | 'short', price: number, dt: string, qty = 1, entryCommission = 0): void {
+    this.playTradeSound(side === 'long' ? 'buy' : 'sell');
     b.position = side; b.entryPrice = price; b.entryDt = dt; b.entryVisibleIndex = b.visibleCandles.length - 1; b.entryWallMs = Date.now();
     b.positionQty = Math.max(1, Math.floor(Number(qty) || 1));
     b.entryCommission = Math.max(0, Number(entryCommission) || 0);
@@ -2300,6 +2337,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
   }
   private closePosition(b: TrainerBlock, price: number, dt: string, closeCommission?: number): void {
     if (b.position === 'flat' || b.entryPrice == null || b.entryDt == null) return;
+    this.playTradeSound('close');
     const closingSide = b.position;
     const dir = b.position === 'long' ? 1 : -1;
     const qty = Math.max(1, Number(b.positionQty) || 1);

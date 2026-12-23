@@ -108,7 +108,23 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .head-pnl.signal-close-text.signal-close-sl{color:#991b1b;background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.32)}
 .head-pnl.signal-close-text .val{font-size:14px;font-weight:900}
 .chart-card{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
+.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative;display:flex;flex-direction:column}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
+.ml-chart-row{display:flex;align-items:stretch;gap:8px;flex:1 1 0;min-height:0;width:100%;overflow:hidden}
+.ml-chart-row .ml-split-wrap{flex:1 1 0%;min-width:0;min-height:0;width:auto !important;height:auto !important;max-width:100%}
+.ml-side-strip{display:flex;flex:0 0 68px;min-width:0;flex-direction:column;padding:6px 4px;box-sizing:border-box;border:2px solid transparent;border-radius:12px;overflow:hidden;position:relative}
+.ml-side-strip-sell{background:rgba(254,226,226,.82);border-color:rgba(220,38,38,.35)}
+.ml-side-strip-buy{background:rgba(220,252,231,.82);border-color:rgba(22,163,74,.35)}
+.ml-side-strip.ml-trade-zone-close{background:rgba(255,237,213,.92);border-color:rgba(234,88,12,.45)}
+.ml-strip-watermark{position:absolute;left:0;right:0;top:6px;text-align:center;font-size:9px;font-weight:900;letter-spacing:.04em;pointer-events:none;user-select:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;line-height:1}
+.ml-side-strip-sell .ml-strip-watermark{color:rgba(220,38,38,.22)}
+.ml-side-strip-buy .ml-strip-watermark{color:rgba(22,163,74,.22)}
+.ml-side-strip.ml-trade-zone-close .ml-strip-watermark{color:rgba(234,88,12,.28)}
+.ml-strip-btns{position:relative;z-index:1;flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(5,minmax(0,1fr));gap:6px;width:100%;height:100%;padding-top:20px;box-sizing:border-box}
+.ml-strip-btns .ml-lev{min-height:0;height:100%;font-size:13px;border-radius:10px;padding:0 2px;touch-action:manipulation}
+.ml-side-strip .ml-zone-label{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;line-height:1;z-index:2;pointer-events:none;user-select:none}
+.ml-side-strip-sell .ml-zone-label{color:#b91c1c}
+.ml-side-strip-buy .ml-zone-label{color:#15803d}
+.ml-side-strip.ml-trade-zone-close .ml-zone-label{color:#c2410c}
 .meta{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid #f1f5f9;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .chart-meta-bar{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow:hidden;transition:background-color .25s ease,color .25s ease,border-color .25s ease}
 .chart-meta-bar span,.chart-meta-bar b{color:inherit}
@@ -120,8 +136,8 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 @media (max-width:760px){.chart-meta-bar > span:nth-child(3),.chart-meta-bar > span:nth-child(4),.chart-meta-bar > span:nth-child(5){display:none}}
 .ind-topbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9;background:#f8fafc}
 .ind-topbar-label{font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;white-space:nowrap}
-.ml-menu-toggle{position:absolute;top:8px;right:8px;z-index:20;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.12)}
-.ml-menu{position:absolute;top:48px;right:8px;z-index:30;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 18px 40px rgba(15,23,42,.2);padding:10px;display:none}
+.ml-menu-toggle{position:absolute;top:8px;right:84px;z-index:20;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.12)}
+.ml-menu{position:absolute;top:48px;right:84px;z-index:30;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 18px 40px rgba(15,23,42,.2);padding:10px;display:none}
 .ml-menu.open{display:block}
 .ml-menu-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .ml-menu-head strong{font-size:14px;color:#0f172a}
@@ -141,7 +157,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-widget-value.pos{color:var(--green)}
 .ml-widget-value.neg{color:var(--red)}
 .ml-widget-value.flat{color:#64748b}
-.ml-widget-sub{display:block;margin-top:2px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-widget-sub{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:#64748b;white-space:normal;overflow:visible;text-overflow:clip}
 .ml-widget-sub .pos{color:var(--green)}.ml-widget-sub .neg{color:var(--red)}.ml-widget-sub .flat{color:#64748b}
 .ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left}
 .ml-chart-area{position:relative}
@@ -154,32 +170,27 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-start-btn.paused{background:#16a34a;border-color:#15803d;box-shadow:0 4px 10px rgba(22,163,74,.22)}
 .ml-start-btn:disabled{opacity:.45;cursor:default}
 .ml-timebar-info{font-size:12px;color:#475569;font-weight:700;margin-left:auto;white-space:nowrap}
-.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,28%) minmax(0,1fr) 84px;gap:8px;align-items:stretch;padding:8px 10px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:168px}
-.ml-side{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(56px,1fr));gap:6px;align-items:stretch}
-.ml-lev{min-width:0;min-height:56px;padding:0;border:1px solid transparent;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center}
+.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch;padding:8px 10px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:112px}
+.ml-trade-zone{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:112px;border-radius:14px;overflow:hidden;border:2px solid transparent}
+.ml-trade-zone-sell{background:rgba(254,226,226,.72);border-color:rgba(220,38,38,.35)}
+.ml-trade-zone-buy{background:rgba(220,252,231,.72);border-color:rgba(22,163,74,.35)}
+.ml-trade-zone-close{background:rgba(255,237,213,.88);border-color:rgba(234,88,12,.45);box-shadow:inset 0 0 0 1px rgba(234,88,12,.18)}
+.ml-zone-label{position:relative;z-index:2;padding:5px 10px 0 10px;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;line-height:1;pointer-events:none;user-select:none}
+.ml-trade-zone-sell .ml-zone-label{color:#b91c1c}
+.ml-trade-zone-buy .ml-zone-label{color:#15803d}
+.ml-trade-zone-close .ml-zone-label{color:#c2410c}
+.ml-trade-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(20px,2.6vw,34px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;pointer-events:none;user-select:none;line-height:1}
+.ml-trade-zone-sell .ml-trade-watermark{color:rgba(220,38,38,.10)}
+.ml-trade-zone-buy .ml-trade-watermark{color:rgba(22,163,74,.10)}
+.ml-trade-zone-close .ml-trade-watermark{color:rgba(234,88,12,.16)}
+.ml-side{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:stretch;flex:1 1 auto;min-width:0;padding:6px}
+.ml-lev{min-width:0;min-height:56px;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.ml-lev:hover:not(:disabled){filter:brightness(.98)}
 .ml-lev:disabled{opacity:.45;cursor:default}
-.ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
-.ml-lev-buy{background:#dcfce7;color:#166534;border-color:#bbf7d0}
-.ml-lev-close.ml-lev-sell,.ml-lev-close.ml-lev-buy{background:#fed7aa;color:#9a3412;border-color:#fdba74}
+.ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#ef4444}
+.ml-lev-buy{background:#dcfce7;color:#166534;border-color:#22c55e}
+.ml-lev-close.ml-lev-sell,.ml-lev-close.ml-lev-buy{background:#fed7aa;color:#9a3412;border-color:#f97316}
 .ml-lev-blocked{opacity:.28!important;cursor:default;filter:grayscale(.35)}
-.ml-main{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ml-big{min-width:0;min-height:124px;border:none;border-radius:14px;padding:10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-family:inherit;color:#fff;font-weight:900}
-.ml-big:disabled{opacity:.45;cursor:default}
-.ml-big .main{font-size:24px;line-height:1}
-.ml-big .sub{font-size:11px;opacity:.92;line-height:1.15;text-align:center}
-.ml-big .sub.finres-bright-pos,.ml-big-sub.finres-bright-pos{color:#86efac;opacity:1;font-weight:900;text-shadow:0 1px 6px rgba(0,0,0,.35)}
-.ml-big .sub.finres-bright-neg,.ml-big-sub.finres-bright-neg{color:#fca5a5;opacity:1;font-weight:900;text-shadow:0 1px 6px rgba(0,0,0,.35)}
-.ml-big-sell{background:linear-gradient(180deg,#ef4444 0%,#b91c1c 100%)}
-.ml-big-buy{background:linear-gradient(180deg,#22c55e 0%,#15803d 100%)}
-.ml-big-close{background:linear-gradient(180deg,#475569 0%,#1e293b 100%)}
-.ml-big-open-pos.ml-big-sell{background:linear-gradient(180deg,#fb923c 0%,#ea580c 100%)}
-.ml-big-open-pos.ml-big-buy{background:linear-gradient(180deg,#fbbf24 0%,#d97706 100%)}
-.ml-big-open-pos.ml-big-close{background:linear-gradient(180deg,#fb923c 0%,#c2410c 100%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.16),0 0 0 1px rgba(255,237,213,.35)}
-.ml-close-all-wrap{display:flex;align-items:stretch;justify-content:stretch}
-.ml-close-all{width:100%;min-height:124px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#334155;font-size:12px;font-weight:800;cursor:pointer;padding:8px}
-.ml-close-all:hover{background:#f8fafc}
-.ml-close-all-open{background:linear-gradient(180deg,#fb923c 0%,#c2410c 100%);color:#fff;border-color:#ea580c}
-.ml-close-all-open:hover{background:linear-gradient(180deg,#fdba74 0%,#ea580c 100%)}
 .ml-picker{position:absolute;z-index:25;min-width:180px;max-width:280px;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 14px 30px rgba(15,23,42,.18);padding:6px;display:none}
 .ml-picker.open{display:block}
 .ml-picker button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 8px;border-radius:8px;font-size:13px;color:#0f172a;cursor:pointer}
@@ -188,8 +199,32 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ind-wrap{display:none;border-top:1px solid #f1f5f9;background:#fff}
 .ind-wrap.open{display:block}
 .ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
-@media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;grid-template-areas:"main main" "sell buy" "close close";min-height:auto}.ml-main{grid-area:main}.ml-side-sell{grid-area:sell}.ml-side-buy{grid-area:buy}.ml-close-all-wrap{grid-area:close}.ml-close-all{min-height:44px}.ml-big{min-height:96px}}
-@media (max-width:700px){.ml-side{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(44px,1fr))}.ml-widget-value{font-size:16px}.ml-speedbar{flex-wrap:wrap}.ml-timebar-info{margin-left:0}.ml-lev{min-height:44px;font-size:14px}}
+@media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;min-height:auto}.ml-trade-zone-sell{grid-column:1}.ml-trade-zone-buy{grid-column:2}}
+@media (max-width:700px){.ml-widget-value{font-size:16px}.ml-speedbar{flex-wrap:wrap}.ml-timebar-info{margin-left:0}.ml-lev{min-height:44px;font-size:13px}.ml-trade-watermark{font-size:20px}}
+@media (orientation:portrait){
+  /* Вертикальные полосы Купить/Продать слева и справа от графика (дублируют нижние). */
+  .ml-chart-row{gap:4px}
+  .ml-side-strip{flex:0 0 56px;padding:5px 3px}
+  .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
+  .ml-strip-btns{gap:5px;padding-top:18px}
+  .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
+  .ml-bottom{gap:6px;padding:6px 6px;min-height:auto}
+  .ml-trade-zone{min-height:70px;padding:5px;border-width:1px}
+  .ml-trade-zone .ml-side{gap:4px}
+  .ml-lev{min-height:50px;font-size:11px}
+  /* Виджеты в 2 колонки между полосами, без налезания. */
+  .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
+  #widgetTotal,#widgetAnnual,#widgetCurrent{left:62px !important}
+  #widgetPaper,#widgetTf,#widgetSecTf{right:62px !important}
+  #widgetTotal,#widgetPaper{top:40px !important}
+  #widgetAnnual,#widgetTf{top:88px !important}
+  #widgetCurrent,#widgetSecTf{top:136px !important}
+  .ml-widget-label{font-size:8px}
+  .ml-widget-value{font-size:12px}
+  .ml-widget-sub{font-size:9px;max-width:none !important;white-space:normal}
+  .ml-menu-toggle{top:6px;left:62px;right:auto;width:30px;height:30px;font-size:18px}
+  .ml-menu{top:40px;left:62px;right:auto;width:calc(100% - 124px)}
+}
 .ind-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9}
 .ind-bar select,.ind-bar input{height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:0 6px;font-size:12px}
 .ind-bar input[type=number]{width:72px}
@@ -209,8 +244,9 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 @keyframes btnFlashOnce{0%{transform:scale(1);filter:brightness(1)}35%{transform:scale(.985);filter:brightness(1.35)}100%{transform:scale(1);filter:brightness(1)}}
 /* Split-график: две панели и заметная подвижная черта посередине. */
 .ml-split-wrap{display:flex;width:100%;height:100%;min-height:0;overflow:hidden}
-.ml-split-pane{min-width:0;min-height:0;height:100%;overflow:hidden;position:relative}
-.ml-split-divider{display:none;flex:0 0 12px;width:12px;cursor:col-resize;background:linear-gradient(180deg,#334155,#0f172a);border-left:2px solid #94a3b8;border-right:2px solid #94a3b8;box-shadow:0 0 0 1px rgba(15,23,42,.35),0 2px 8px rgba(15,23,42,.25);position:relative;z-index:4;touch-action:none}
+.ml-split-pane{min-width:0;min-height:0;height:100%;overflow:hidden;position:relative;flex:1 1 0%}
+#paneSecondary,.ml-split-divider{display:none}
+.ml-split-divider{flex:0 0 12px;width:12px;cursor:col-resize;background:linear-gradient(180deg,#334155,#0f172a);border-left:2px solid #94a3b8;border-right:2px solid #94a3b8;box-shadow:0 0 0 1px rgba(15,23,42,.35),0 2px 8px rgba(15,23,42,.25);position:relative;z-index:4;touch-action:none}
 .ml-split-divider-grip{position:absolute;left:1px;right:1px;top:50%;height:44px;transform:translateY(-50%);border-radius:6px;background:repeating-linear-gradient(180deg,transparent 0 4px,#e2e8f0 4px 7px,transparent 7px 11px);opacity:.85;pointer-events:none}
 .ml-split-wrap.on .ml-split-divider,.ml-split-wrap.on #paneSecondary{display:block}
 .ml-split-label{position:absolute;left:0;right:0;top:0;z-index:2;font-size:11px;font-weight:800;color:#334155;padding:2px 6px;background:rgba(255,255,255,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -223,31 +259,31 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 <div class="card chart-card">
   <div class="ml-chart-area chart-wrap" id="chartArea" style="position:relative">
     <button class="ml-menu-toggle" onclick="toggleMenu()" title="Меню">⋮</button>
-    <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:12px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
+    <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:84px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
       <span class="ml-widget-label">Текущий остаток</span>
       <span class="ml-widget-value flat" id="gTotal">0.00</span>
       <span class="ml-widget-sub" id="gTotalPct"></span>
     </div>
-    <div class="ml-widget ml-widget-annual" id="widgetAnnual" style="left:12px;top:84px" onpointerdown="startWidgetDrag(event,'widgetAnnual')">
+    <div class="ml-widget ml-widget-annual" id="widgetAnnual" style="left:84px;top:84px" onpointerdown="startWidgetDrag(event,'widgetAnnual')">
       <span class="ml-widget-label">% годовых</span>
       <span class="ml-widget-value flat" id="annualWidget">—</span>
       <span class="ml-widget-sub" id="holdWidget">Удерж.: —</span>
     </div>
-    <button class="ml-widget ml-widget-btn" id="widgetPaper" style="left:190px;top:10px" onpointerdown="startWidgetDrag(event,'widgetPaper')" onclick="onWidgetClick(event,'paper')">
+    <button class="ml-widget ml-widget-btn" id="widgetPaper" style="left:214px;top:10px" onpointerdown="startWidgetDrag(event,'widgetPaper')" onclick="onWidgetClick(event,'paper')">
       <span class="ml-widget-label">Бумага</span>
       <span class="ml-widget-value" id="widgetPaperValue">—</span>
       <span class="ml-widget-sub">нажмите для выбора</span>
     </button>
-    <button class="ml-widget ml-widget-btn" id="widgetTf" style="left:190px;top:84px" onpointerdown="startWidgetDrag(event,'widgetTf')" onclick="onWidgetClick(event,'tf')">
+    <button class="ml-widget ml-widget-btn" id="widgetTf" style="left:214px;top:84px" onpointerdown="startWidgetDrag(event,'widgetTf')" onclick="onWidgetClick(event,'tf')">
       <span class="ml-widget-label">Таймфрейм</span>
       <span class="ml-widget-value" id="widgetTfValue">—</span>
       <span class="ml-widget-sub">нажмите для выбора</span>
     </button>
-    <div class="ml-widget ml-widget-current" id="widgetCurrent" style="left:12px;top:158px" onpointerdown="startWidgetDrag(event,'widgetCurrent')" title="Текущий финрез: открытая позиция — по цене текущей свечи; после закрытия — результат последней сделки">
+    <div class="ml-widget ml-widget-current" id="widgetCurrent" style="left:84px;top:158px" onpointerdown="startWidgetDrag(event,'widgetCurrent')" title="Текущий финрез: открытая позиция — по цене текущей свечи; после закрытия — результат последней сделки">
       <span class="ml-widget-label">Текущий финрез</span>
       <span class="ml-widget-value flat" id="curPnlValue">—</span>
     </div>
-    <button class="ml-widget ml-widget-btn" id="widgetSecTf" style="left:190px;top:158px" onpointerdown="startWidgetDrag(event,'widgetSecTf')" onclick="onWidgetClick(event,'secTf')">
+    <button class="ml-widget ml-widget-btn" id="widgetSecTf" style="left:214px;top:158px" onpointerdown="startWidgetDrag(event,'widgetSecTf')" onclick="onWidgetClick(event,'secTf')">
       <span class="ml-widget-label">Доп. ТФ</span>
       <span class="ml-widget-value" id="widgetSecTfValue">—</span>
       <span class="ml-widget-sub">нажмите для выбора</span>
@@ -305,21 +341,29 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
         <div class="ml-menu-row"><button class="ml-menu-btn" onclick="openSecondaryTfPicker()">Доп. ТФ (split)</button></div>
       </div>
     </div>
-    <div class="ml-split-wrap" id="splitWrap">
-      <div class="ml-split-pane" id="panePrimary">
-        <div class="ml-split-label" id="primaryLabel"></div>
-        <canvas id="chart"></canvas>
+    <div class="ml-chart-row" id="chartRow">
+      <div class="ml-side-strip ml-side-strip-sell" id="sellStrip">
+        <div class="ml-zone-label ml-zone-label-sell">Продажа</div>
+        <div class="ml-strip-btns" id="sellStripBtns"></div>
       </div>
-      <div class="ml-split-divider" id="splitDivider" onpointerdown="startSplitDrag(event)" title="Перетащите, чтобы изменить соотношение панелей"><div class="ml-split-divider-grip"></div></div>
-      <div class="ml-split-pane" id="paneSecondary">
-        <div class="ml-split-label secondary" id="secondaryLabel"></div>
-        <canvas id="secondaryChart"></canvas>
+      <div class="ml-split-wrap" id="splitWrap">
+        <div class="ml-split-pane" id="panePrimary">
+          <div class="ml-split-label" id="primaryLabel"></div>
+          <canvas id="chart"></canvas>
+        </div>
+        <div class="ml-split-divider" id="splitDivider" onpointerdown="startSplitDrag(event)" title="Перетащите, чтобы изменить соотношение панелей"><div class="ml-split-divider-grip"></div></div>
+        <div class="ml-split-pane" id="paneSecondary">
+          <div class="ml-split-label secondary" id="secondaryLabel"></div>
+          <canvas id="secondaryChart"></canvas>
+        </div>
+      </div>
+      <div class="ml-side-strip ml-side-strip-buy" id="buyStrip">
+        <div class="ml-zone-label ml-zone-label-buy">Покупка</div>
+        <div class="ml-strip-btns" id="buyStripBtns"></div>
       </div>
     </div>
   </div>
-  <div id="pending" class="meta" style="display:none;color:#92400e;background:#fffbeb"></div>
-  <div id="noDataWarn" class="meta" style="display:none;color:#991b1b;background:#fef2f2"></div>
-  <div class="meta chart-meta-bar" id="chartMetaBar"><span>Свечи: <b id="cCount">0/0</b></span><span id="secCountWrap" style="display:none">Доп. ТФ: <b id="secCount">0/0</b></span><span>Цена: <b id="curPrice">—</b></span><span>Комиссия: ${data.defaults.commissionPct}%</span><span>Задержка: ${data.defaults.executionDelaySec}с</span><span>Доля деп.: ${data.defaults.depositFraction ?? 0.1}</span><span id="markLegend">Сделки: ▲ покупка, ▼ продажа, ◆ закрытие, пунктир — момент сделки</span><span id="candleTimeBadge" class="candle-time-badge"></span></div>
+
   <div class="ml-speedbar" id="speedBar">
     <div class="ml-speed">
       <span class="ml-speed-label" id="speedLabel">1с</span>
@@ -344,13 +388,16 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
     </div>
   </div>
   <div class="ml-bottom">
-    <div class="ml-side ml-side-sell" id="sellLev"></div>
-    <div class="ml-main">
-      <button class="ml-big ml-big-sell" id="sellBtn" onclick="sell()" title="Продать: базовый вход 10% депозита"><span class="main" id="sellMain">ПРОДАТЬ</span><span class="sub" id="sellSub">Базовый вход · 10% депозита</span></button>
-      <button class="ml-big ml-big-buy" id="buyBtn" onclick="buy()" title="Купить: базовый вход 10% депозита"><span class="main" id="buyMain">КУПИТЬ</span><span class="sub" id="buySub">Базовый вход · 10% депозита</span></button>
+    <div class="ml-trade-zone ml-trade-zone-sell" id="sellZone">
+      <div class="ml-zone-label">Продажа</div>
+      <span class="ml-trade-watermark">ПРОДАТЬ</span>
+      <div class="ml-side ml-side-sell" id="sellLev"></div>
     </div>
-    <div class="ml-side ml-side-buy" id="buyLev"></div>
-    <div class="ml-close-all-wrap"><button class="ml-close-all" id="closeAllBtn" onclick="closeAllPositions()" title="Закрыть все позиции">✕ Закр. все</button></div>
+    <div class="ml-trade-zone ml-trade-zone-buy" id="buyZone">
+      <div class="ml-zone-label">Покупка</div>
+      <span class="ml-trade-watermark">КУПИТЬ</span>
+      <div class="ml-side ml-side-buy" id="buyLev"></div>
+    </div>
   </div>
 </div>
 <script>
@@ -435,8 +482,17 @@ const state={
   battleInstrumentId: null,
   battleQtyLots: 0,
 };
-const LEV_SELL = [5,4,3,2,1,10,9,8,7,6]; // 2 rows swapped for symmetry with buy (1x near center)
-const LEV_BUY  = [6,7,8,9,10,1,2,3,4,5]; // 2 rows swapped for symmetry with sell (1x near center)
+const LEV_LEVELS = [0.1, 1, 2, 4, 8];
+const LEV_SELL = LEV_LEVELS.slice();
+const LEV_BUY  = LEV_LEVELS.slice();
+function levLabel(l){ return Math.abs(+l - 0.1) < 1e-9 ? '0.1x' : (l + 'x'); }
+// Шаг свечи фиксирован: при перетаскивании разделителя меняется число видимых свечей, а не их ширина.
+// Иначе в суженной панели свечи становятся нечитаемо узкими.
+const CANDLE_PX = 7;
+const CHART_SIDE_PADS = 64 + 10; // axisPad + sidePad (не зависят от направления графика)
+function chartFitCount(w){
+  return Math.max(4, Math.floor(Math.max(1, w - CHART_SIDE_PADS) / CANDLE_PX));
+}
 const MOBILE_LAYOUT_KEY = 'ml-trainer-export-layout-v1';
 let widgetDrag = null;
 let suppressWidgetClick = false;
@@ -568,9 +624,9 @@ function syncSplit(){
   const on=!!state.secondaryTfSec;
   wrap.classList.toggle('on', on);
   const p=document.getElementById('panePrimary'), q=document.getElementById('paneSecondary'), d=document.getElementById('splitDivider');
-  if(p){ p.style.flex=(on?state.splitRatio:1)+' 1 0%'; p.style.order=state.reversed?'3':'1'; }
-  if(d) d.style.order='2';
-  if(q){ q.style.flex=(1-state.splitRatio)+' 1 0%'; q.style.order=state.reversed?'1':'3'; }
+  if(p){ p.style.flex = on ? (state.splitRatio+' 1 0%') : '1 1 100%'; p.style.order=state.reversed?'3':'1'; p.style.width = on ? '' : '100%'; }
+  if(d){ d.style.order='2'; d.style.display = on ? '' : 'none'; }
+  if(q){ q.style.flex=(1-state.splitRatio)+' 1 0%'; q.style.order=state.reversed?'1':'3'; q.style.display = on ? '' : 'none'; }
   const pl=document.getElementById('primaryLabel'), sl=document.getElementById('secondaryLabel');
   if(pl) pl.textContent=tfLabel();
   if(sl) sl.textContent=on?secondaryLabel():'';
@@ -604,19 +660,16 @@ function normalizedDepositFraction(){ const f=+state.depositFraction; if(!Number
  */
 function baseOrderFraction(){ return normalizedDepositFraction(); }
 function leveragedFraction(lev){
-  const l = Math.max(1, +lev || 1);
-  // 'base'/0 => big button => 10% deposit. Numeric leverage => Nx = N*100% deposit.
-  if(lev === 0 || lev === 'base') return baseOrderFraction();
-  return l; // 1x => 100% deposit, 2x => 200%, etc.
+  if(lev==='base' || lev==null || lev===0) return baseOrderFraction();
+  const n=+lev;
+  if(!Number.isFinite(n) || n<=0) return baseOrderFraction();
+  return n; // 1x => 100% депозита, 0.1x => 10%, 8x => 800%
 }
 function leverageTitle(lev){
-  if(lev === 0 || lev === 'base'){
-    const pct = baseOrderFraction()*100;
-    return 'Базовый вход · ' + (pct%1===0?pct.toFixed(0):pct.toFixed(1)) + '% депозита';
-  }
-  const l = Math.max(1, +lev || 1);
-  const pct = l * 100;
-  return l+'x · ' + pct.toFixed(0) + '% депозита';
+  if(lev==='base' || lev==null || lev===0) return 'Базовый вход: ' + Math.round(baseOrderFraction()*100) + '% депозита';
+  const n=+lev;
+  const pct=Math.round(n*100);
+  return 'Размер входа: ' + pct + '% депозита ('+levLabel(n)+')';
 }
 function canTradeNow(){
   if(curPrice()==null) return false;
@@ -721,6 +774,9 @@ function battleSetCandles(rows, keepVisibleToEnd){
     state.visibleCount = Math.min(state.visibleCount, max);
   }
   state.playIndex = state.visibleCount;
+  // Боевые свечи приходят из T-Bank и не совпадают по датам/длине с экспортными:
+  // индикаторы (в т.ч. KELTNER) должны пересчитываться по новым свечам.
+  rebuildIndicators();
 }
 function battleCandleChunkMs(interval){
   if(interval === 'CANDLE_INTERVAL_DAY' || interval === 'CANDLE_INTERVAL_WEEK' || interval === 'CANDLE_INTERVAL_MONTH') return 365*24*3600*1000;
@@ -1263,6 +1319,7 @@ async function enterBattleMode(){
       equity: state.equity,
       realizedPnl: state.realizedPnl,
       trades: JSON.parse(JSON.stringify(state.trades||[])),
+      markers: JSON.parse(JSON.stringify(state.markers||[])),
       markToMarket: state.markToMarket,
       playbackStartDt: state.playbackStartDt,
       playbackStartMs: state.playbackStartMs,
@@ -1274,7 +1331,7 @@ async function enterBattleMode(){
     state.playing=false; state.started=false; state.finished=false;
     state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
     state.stopPrice=null; state.takePrice=null; state.pending=null;
-    state.trades=[]; state.realizedPnl=0; state.markToMarket=0;
+    state.trades=[]; state.markers=[]; state.realizedPnl=0; state.markToMarket=0;
     state.battleMode = true;
     state._battleSectionOpen = true;
     battleSetStatus('Боевой режим включён. Загружаю реальные свечи T-Bank...', false);    battleSyncUI();
@@ -1305,11 +1362,13 @@ async function enterBattleMode(){
       state.equity = snap.equity;
       state.realizedPnl = snap.realizedPnl;
       state.trades = snap.trades || [];
+      state.markers = snap.markers || [];
       state.markToMarket = snap.markToMarket;
       state.playbackStartDt = snap.playbackStartDt;
       state.playbackStartMs = snap.playbackStartMs;
     }
     state._trainerSnapshot = null;
+    rebuildIndicators();
     battleSyncUI();
     render();
     const emsg = (e && e.message) ? e.message : String(e);
@@ -1344,11 +1403,13 @@ function exitBattleMode(){
     state.equity = snap.equity;
     state.realizedPnl = snap.realizedPnl;
     state.trades = snap.trades || [];
+    state.markers = snap.markers || [];
     state.markToMarket = snap.markToMarket;
     state.playbackStartDt = snap.playbackStartDt;
     state.playbackStartMs = snap.playbackStartMs;
   }
   state._trainerSnapshot = null;
+  rebuildIndicators();
   battleSetStatus('Боевой режим выключен. Возврат в режим тренажёра.', false);
   battleSyncUI();
   render();
@@ -1528,8 +1589,8 @@ async function placeBattleOrder(side, leverage){
         qtyLots = Math.floor(qtyUnits / lot);
         if(!(qtyLots > 0)){
           const need = (p * lot).toFixed(2);
-          const levLabel = (leverage === 0 || leverage === 'base') ? 'база 10%' : ((Math.max(1,+leverage||1)) + 'x');
-          throw new Error('Недостаточно средств для минимального лота. Баланс: ' + Number(battleBalance).toFixed(2) + ' ₽, цена: ' + p + ', лот: ' + lot + ', нужно минимум ~' + need + ' ₽ на 1 лот (выбрано ' + levLabel + ', доля ' + Math.round(frac*100) + '%).');
+          const levText = (leverage === 0 || leverage === 'base') ? 'база ' + Math.round(baseOrderFraction()*100) + '%' : levLabel(leverage);
+          throw new Error('Недостаточно средств для минимального лота. Баланс: ' + Number(battleBalance).toFixed(2) + ' ₽, цена: ' + p + ', лот: ' + lot + ', нужно минимум ~' + need + ' ₽ на 1 лот (выбрано ' + levText + ', доля ' + Math.round(frac*100) + '%).');
         }
       }
       const body = {
@@ -1658,12 +1719,12 @@ function resetMobileView(){
     const el=document.getElementById(id); if(!el) return;
     el.style.left=''; el.style.top=''; el.style.right=''; el.style.bottom='';
   });
-  const wTotal=document.getElementById('widgetTotal'); if(wTotal){ wTotal.style.left='12px'; wTotal.style.top='10px'; }
-  const wAnnual=document.getElementById('widgetAnnual'); if(wAnnual){ wAnnual.style.left='12px'; wAnnual.style.top='84px'; }
-  const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='190px'; wPaper.style.top='10px'; }
-  const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='190px'; wTf.style.top='84px'; }
-  const wSec=document.getElementById('widgetSecTf'); if(wSec){ wSec.style.left='190px'; wSec.style.top='158px'; }
-  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='12px'; wCur.style.top='210px'; }
+  const wTotal=document.getElementById('widgetTotal'); if(wTotal){ wTotal.style.left='84px'; wTotal.style.top='10px'; }
+  const wAnnual=document.getElementById('widgetAnnual'); if(wAnnual){ wAnnual.style.left='84px'; wAnnual.style.top='84px'; }
+  const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='214px'; wPaper.style.top='10px'; }
+  const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='214px'; wTf.style.top='84px'; }
+  const wSec=document.getElementById('widgetSecTf'); if(wSec){ wSec.style.left='214px'; wSec.style.top='158px'; }
+  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='84px'; wCur.style.top='210px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
   toggleMenu(false); syncPickers();
@@ -1723,24 +1784,25 @@ function onWidgetDragEnd(ev){
   widgetDrag=null;
 }
 function renderLeverageButtons(){
-  const sell=document.getElementById('sellLev');
-  const buy=document.getElementById('buyLev');
   const can = canTradeNow();
-  const hasPos = state.position !== 'flat';
   const buyIsClose = state.position==='long';
   const sellIsClose = state.position==='short';
-  if(sell) sell.innerHTML = LEV_SELL.map(l=>{
-    const cls = 'ml-lev ml-lev-sell' + (sellIsClose?' ml-lev-close':'');
-    const dis = (sellIsClose ? !can : (state.position==='long' ? true : !can)) ? 'disabled ' : '';
-    const action = sellIsClose ? 'closeAllPositions()' : ('sell('+l+')');
-    return '<button type="button" class="'+cls+'" '+dis+'onclick="'+action+'" title="'+(sellIsClose?'Закрыть позицию':leverageTitle(l))+'">'+l+'x</button>';
+  ['sellZone','sellStrip'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.classList.toggle('ml-trade-zone-close', sellIsClose);
+  });
+  ['buyZone','buyStrip'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.classList.toggle('ml-trade-zone-close', buyIsClose);
+  });
+  const levHtml = (levels, side, isClose)=>levels.map(l=>{
+    const cls = 'ml-lev ml-lev-' + side + (isClose?' ml-lev-close':'');
+    const dis = (isClose ? !can : (state.position==='flat' ? !can : true)) ? 'disabled ' : '';
+    const action = isClose ? 'closeAllPositions()' : (side+'('+l+')');
+    return '<button type="button" class="'+cls+'" '+dis+'onclick="'+action+'" title="'+(isClose?'Закрыть позицию':leverageTitle(l))+'">'+levLabel(l)+'</button>';
   }).join('');
-  if(buy) buy.innerHTML = LEV_BUY.map(l=>{
-    const cls = 'ml-lev ml-lev-buy' + (buyIsClose?' ml-lev-close':'');
-    const dis = (buyIsClose ? !can : (state.position==='short' ? true : !can)) ? 'disabled ' : '';
-    const action = buyIsClose ? 'closeAllPositions()' : ('buy('+l+')');
-    return '<button type="button" class="'+cls+'" '+dis+'onclick="'+action+'" title="'+(buyIsClose?'Закрыть позицию':leverageTitle(l))+'">'+l+'x</button>';
-  }).join('');
+  const sellHtml = levHtml(LEV_SELL, 'sell', sellIsClose);
+  const buyHtml = levHtml(LEV_BUY, 'buy', buyIsClose);
+  ['sellLev','sellStripBtns'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML=sellHtml; });
+  ['buyLev','buyStripBtns'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML=buyHtml; });
 }
 
 const chartScrub = { active:false, pointerId:-1, lastX:0 };
@@ -1754,8 +1816,7 @@ function onChartPointerMove(e){
   if(!chartScrub.active || e.pointerId!==chartScrub.pointerId) return;
   const canvas=document.getElementById('chart');
   const w = canvas ? Math.max(1, canvas.clientWidth) : 1;
-  const windowSize = 140;
-  const pxPerBar = w / Math.max(1, windowSize);
+  const pxPerBar = Math.max(1, (w - CHART_SIDE_PADS) / Math.max(1, chartFitCount(w)));
   const dx = e.clientX - chartScrub.lastX;
   const whole = Math.trunc(dx / pxPerBar);
   if(whole !== 0){
@@ -1803,7 +1864,9 @@ function init(){
   const sr=document.getElementById('speedRange'); if(sr){ sr.max=String(SPEEDS.length-1); sr.value=String(Math.max(0,SPEEDS.findIndex(x=>x[0]===state.speedMs))); }
   setSpeed(state.speedMs);
   applySavedWidgetPositions();
-  window.addEventListener('resize', ()=>{ drawChart(); syncPickers(); });
+  const redrawAll = ()=>{ drawChartAll(); syncPickers(); };
+  window.addEventListener('resize', redrawAll);
+  window.addEventListener('orientationchange', ()=> setTimeout(redrawAll, 60));
   window.addEventListener('pointermove', onWidgetDragMove);
   window.addEventListener('pointerup', onWidgetDragEnd);
   window.addEventListener('pointercancel', onWidgetDragEnd);
@@ -2012,6 +2075,7 @@ function maybeExecutePending(){
 function executeOrder(side,action,dt,price,leverage){
   if(action==='close'){
     if(state.position==='flat'||state.entryPrice==null) return;
+    playTradeSound('close');
     const dir=state.position==='long'?1:-1;
     const gross=(price-state.entryPrice)*dir*state.qty;
     const net=gross - (state.entryCommission||0) - commission(price,state.qty);
@@ -2025,6 +2089,7 @@ function executeOrder(side,action,dt,price,leverage){
     state.lastPnlMoney=net; state.lastPnlPct=pnlPct;
   } else {
     if(state.position!=='flat') return;
+    playTradeSound(side==='long'?'buy':'sell');
     const frac = leveragedFraction(leverage || 1);
     const qty=Math.max(1, Math.floor((state.nominalDeposit * frac) / price)); const comm=commission(price,qty);
     state.position=side; state.entryPrice=price; state.entryIdx=state.visibleCount-1; state.entryWallMs=Date.now(); state.qty=qty; state.entryCommission=comm; state.entryDt=dt;
@@ -2048,7 +2113,7 @@ function buy(leverage){
     if(state.battleBusy){ battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
     const p=curPrice();
     if(p==null){ battleSetStatus('Нет текущей цены. Дождитесь загрузки свечей T-Bank.', true); return; }
-    playTradeSound('buy'); flashTradeBtnOnce('buy');
+    flashTradeBtnOnce('buy');
     void placeBattleOrder('long', levArg);
     return;
   }
@@ -2056,7 +2121,7 @@ function buy(leverage){
   if(!state.started) return;
   const p=curPrice();
   if(p==null) return;
-  playTradeSound('buy'); flashTradeBtnOnce('buy');
+  flashTradeBtnOnce('buy');
   // Любая кнопка при открытой позиции закрывает её без задержки.
   if(state.position!=='flat'){ closeOpenPositionNow(); return; }
   scheduleOrder('long','open',levArg);
@@ -2068,7 +2133,7 @@ function sell(leverage){
     if(state.battleBusy){ battleSetStatus('Заявка уже отправляется, подождите...', false); return; }
     const p=curPrice();
     if(p==null){ battleSetStatus('Нет текущей цены. Дождитесь загрузки свечей T-Bank.', true); return; }
-    playTradeSound('sell'); flashTradeBtnOnce('sell');
+    flashTradeBtnOnce('sell');
     void placeBattleOrder('short', levArg);
     return;
   }
@@ -2076,7 +2141,7 @@ function sell(leverage){
   if(!state.started) return;
   const p=curPrice();
   if(p==null) return;
-  playTradeSound('sell'); flashTradeBtnOnce('sell');
+  flashTradeBtnOnce('sell');
   if(state.position!=='flat'){ closeOpenPositionNow(); return; }
   scheduleOrder('short','open',levArg);
 }
@@ -2089,7 +2154,7 @@ function playTradeSound(kind){
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type='sine';
-    osc.frequency.value = kind==='buy' ? 880 : 520;
+    osc.frequency.value = kind==='buy' ? 880 : kind==='sell' ? 520 : 660;
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
@@ -2166,7 +2231,7 @@ function render(){
   if(gTotal){ gTotal.textContent=fmtBalance(balance); gTotal.className='ml-widget-value '+pnlClass(balanceDelta); applyPnlWidgetStyle(gTotal, balanceDelta, 'money'); }
   const gTotalPct=document.getElementById('gTotalPct');
   if(gTotalPct){
-    gTotalPct.innerHTML = '<span class="'+pnlClass(totalMoney)+'">Финрез '+fmtMoney(totalMoney)+(totalPct==null?'':' ('+fmtPct(totalPct)+')')+'</span> · <span class="'+pnlClass(annual)+'">% годовых '+fmtPct(annual)+'</span>';
+    gTotalPct.innerHTML = '<span class="'+pnlClass(totalMoney)+'">Финрез '+fmtMoney(totalMoney)+'</span> · <span class="'+pnlClass(annual)+'">% годовых '+fmtPct(annual)+'</span>';
     gTotalPct.className = 'ml-widget-sub';
   }
   // Текущий финрез: у открытой позиции — по цене текущей свечи; после закрытия — результат последней сделки.
@@ -2186,38 +2251,9 @@ function render(){
 
     const hasPrice = curPrice()!=null;
   const canTrade = canTradeNow();
-  const buyBtn=document.getElementById('buyBtn'); const sellBtn=document.getElementById('sellBtn');
-  const hasPos = state.position !== 'flat';
-  const u = unrealizedMoney();
-  const up = unrealizedPct();
-  const unrealText = (u==null ? '-' : fmtMoney(u)) + (up==null ? '' : ' ('+fmtPct(up)+')');
-  // При открытой позиции обе кнопки закрывают её — независимо от стороны.
-  const buyIsClose = hasPos;
-  const sellIsClose = hasPos;
-  if(buyBtn){ buyBtn.disabled = !canTrade; buyBtn.className='ml-big ml-big-buy' + (hasPos ? ' ml-big-close ml-big-open-pos' : ''); buyBtn.title = hasPos ? 'Закрыть текущую позицию' : ('Купить: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
-  if(sellBtn){ sellBtn.disabled = !canTrade; sellBtn.className='ml-big ml-big-sell' + (hasPos ? ' ml-big-close ml-big-open-pos' : ''); sellBtn.title = hasPos ? 'Закрыть текущую позицию' : ('Продать: базовый вход ' + Math.round(baseOrderFraction()*100) + '% депозита'); }
   const menuInfo=document.getElementById('menuPosInfo');
   if(menuInfo && !hasPrice){ menuInfo.textContent = (DATA.securities&&DATA.securities.length? 'Нет данных свечей для выбранного ТФ' : 'В экспорте нет данных/свечей'); }
-  const buyMain=document.getElementById('buyMain'); const sellMain=document.getElementById('sellMain');
-  if(buyMain) buyMain.textContent = buyIsClose ? 'ЗАКРЫТЬ' : 'КУПИТЬ';
-  if(sellMain) sellMain.textContent = sellIsClose ? 'ЗАКРЫТЬ' : 'ПРОДАТЬ';
-  const buySub=document.getElementById('buySub'); const sellSub=document.getElementById('sellSub');
-  if(buySub){
-    buySub.textContent = buyIsClose ? unrealText : leverageTitle('base');
-    buySub.style.color = buyIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
-    buySub.style.fontWeight = buyIsClose ? '900' : '';
-    buySub.style.opacity = buyIsClose ? '1' : '';
-    buySub.style.textShadow = buyIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
-  }
-  if(sellSub){
-    sellSub.textContent = sellIsClose ? unrealText : leverageTitle('base');
-    sellSub.style.color = sellIsClose ? ((u??0) >= 0 ? '#22c55e' : '#ef4444') : '';
-    sellSub.style.fontWeight = sellIsClose ? '900' : '';
-    sellSub.style.opacity = sellIsClose ? '1' : '';
-    sellSub.style.textShadow = sellIsClose ? '0 1px 6px rgba(0,0,0,.35)' : '';
-  }
-
-  const startBtn=document.getElementById('startBtn');
+const startBtn=document.getElementById('startBtn');
   const speedSel=document.getElementById('speedSel');
   const battleBadge=document.getElementById('battleModeBadge');
   if(state.battleMode){
@@ -2245,9 +2281,12 @@ function render(){
 
   const closeAllBtn=document.getElementById('closeAllBtn');
   if(closeAllBtn){
-    closeAllBtn.disabled = !canTrade || state.position==='flat';
+    const hasPos = state.position!=='flat';
+    const u = hasPos ? unrealizedMoney() : 0;
+    const unrealText = (u==null ? '-' : fmtMoney(u));
+    closeAllBtn.disabled = !canTrade || !hasPos;
     closeAllBtn.classList.toggle('ml-close-all-open', hasPos);
-    closeAllBtn.textContent = hasPos ? unrealText : 'X';
+    closeAllBtn.textContent = hasPos ? unrealText : '✕ Закр. все';
     closeAllBtn.title = hasPos ? 'Закрыть позицию' : 'Закрыть все позиции';
     closeAllBtn.style.background = hasPos ? ((u??0) >= 0 ? 'linear-gradient(180deg,#16a34a 0%,#166534 100%)' : 'linear-gradient(180deg,#dc2626 0%,#991b1b 100%)') : '';
     closeAllBtn.style.borderColor = hasPos ? ((u??0) >= 0 ? '#16a34a' : '#dc2626') : '';
@@ -2326,7 +2365,8 @@ function drawChart(cfg){
   const markers=cfg&&cfg.noMarkers?[]:state.markers;
   ctx.clearRect(0,0,W,H); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
   if(!all.length||n<=0){ ctx.fillStyle='#64748b'; ctx.fillText('Нет данных',20,30); return; }
-  const windowSize=140;
+  // Пока свечей меньше, чем помещается, они растягиваются как раньше; дальше шаг остаётся фиксированным.
+  const windowSize=Math.min(n, chartFitCount(W));
   const start=Math.max(0,n-windowSize);
   const slice=all.slice(start,n);
   const axisPad=64, sidePad=10;
@@ -2363,12 +2403,16 @@ function drawChart(cfg){
   const priceH = Math.max(80, availH - panesTotalH - gapsTotal);
   const priceBottom = priceTop + priceH;
 
-  // price y range
+  // price y range: шкала строится по свечам; значения индикаторов/маркеров учитываются,
+  // только если они рядом с диапазоном цен. Иначе чужая/сбойная серия прижимает цену к низу.
   let minP=Infinity,maxP=-Infinity;
   for(const c of slice){ if(+c[3]<minP) minP=+c[3]; if(+c[2]>maxP) maxP=+c[2]; }
-  for(const s of onPriceSeries){ const v=s.values; for(let i=start;i<n;i++){ const val=v[i]; if(val!=null){ if(val<minP) minP=val; if(val>maxP) maxP=val; } } }
-  for(const m of markers){ if(m.idx>=start && m.idx<n){ if(m.price<minP) minP=m.price; if(m.price>maxP) maxP=m.price; } }
   if(!Number.isFinite(minP)||!Number.isFinite(maxP)||minP===maxP){ minP-=1; maxP+=1; }
+  const candleSpan=Math.max(maxP-minP, Math.abs(maxP)*1e-6, 1e-9);
+  const lowLimit=minP-candleSpan, highLimit=maxP+candleSpan;
+  const nearPrice=v=>v!=null && Number.isFinite(v) && v>=lowLimit && v<=highLimit;
+  for(const s of onPriceSeries){ const v=s.values; for(let i=start;i<n;i++){ const val=v[i]; if(nearPrice(val)){ if(val<minP) minP=val; if(val>maxP) maxP=val; } } }
+  for(const m of markers){ if(m.idx>=start && m.idx<n && nearPrice(m.price)){ if(m.price<minP) minP=m.price; if(m.price>maxP) maxP=m.price; } }
   const pad=(maxP-minP)*0.06; minP-=pad; maxP+=pad;
   const yPrice=p=>priceTop+(maxP-p)/(maxP-minP)*priceH;
 
@@ -2383,6 +2427,10 @@ function drawChart(cfg){
   // grid
   ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=1;
   for(let g=0;g<=4;g++){ const y=priceTop+priceH*g/4; ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(W-right,y); ctx.stroke(); const pv=maxP-(maxP-minP)*g/4; ctx.fillStyle='#0f172a'; ctx.font='bold 12px Segoe UI,Arial'; if(state.reversed){ ctx.textAlign='right'; ctx.fillText(fmtPrice(pv), left-4, y+4); } else { ctx.textAlign='left'; ctx.fillText(fmtPrice(pv), W-right+4, y+4); } ctx.textAlign='left'; }
+
+  // Не рисовать выбросы индикаторов/маркеров поверх тулбара и подграфиков.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left, priceTop, cw, priceH); ctx.clip();
 
   // candles
   const bodyW=Math.max(1, Math.min(12, xStep*0.62));
@@ -2432,6 +2480,7 @@ function drawChart(cfg){
 
   // entry line
   if(!cfg && state.position!=='flat' && state.entryPrice!=null){ ctx.strokeStyle=state.position==='long'?'#16a34a':'#dc2626'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(left,yPrice(state.entryPrice)); ctx.lineTo(W-right,yPrice(state.entryPrice)); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.restore();
   // last price
   const last=slice[slice.length-1]; if(last){ const y=yPrice(last[4]); ctx.strokeStyle='#64748b'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(W-right,y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle='#111827'; ctx.font='bold 11px Segoe UI,Arial'; if(state.reversed){ ctx.fillRect(0,y-8,left-2,16); ctx.fillStyle='#fff'; ctx.textAlign='right'; ctx.fillText(fmtPrice(last[4]), left-4, y+4); ctx.textAlign='left'; } else { ctx.fillRect(W-right,y-8,64,16); ctx.fillStyle='#fff'; ctx.textAlign='left'; ctx.fillText(fmtPrice(last[4]), W-right+3, y+4); } }
 

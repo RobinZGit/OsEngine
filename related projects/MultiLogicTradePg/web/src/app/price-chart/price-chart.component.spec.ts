@@ -54,6 +54,40 @@ describe('PriceChartComponent', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('allows scrub gesture on an empty chart so it can be dragged back', () => {
+    component.scrubMode = true;
+    component.candles = [];
+    component.loading = false;
+    const spy = jasmine.createSpy('scrubBy');
+    component.scrubBy.subscribe(spy);
+
+    component.onPointerDown({
+      clientX: 100, pointerId: 1, target: { setPointerCapture: () => undefined },
+    } as unknown as PointerEvent);
+    component.onPointerMove({ clientX: 121, pointerId: 1 } as unknown as PointerEvent);
+
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it('reverses scrub direction on a reversed chart', () => {
+    component.scrubMode = true;
+    component.chartReversed = true;
+    component.loading = false;
+    component.candles = [
+      { dt: '2026-01-01T10:00:00', open_price: 1, high_price: 1, low_price: 1, close_price: 1, volume: 1 },
+      { dt: '2026-01-01T10:15:00', open_price: 2, high_price: 2, low_price: 2, close_price: 2, volume: 1 },
+    ];
+    const spy = jasmine.createSpy('scrubBy');
+    component.scrubBy.subscribe(spy);
+
+    component.onPointerDown({
+      clientX: 100, pointerId: 1, target: { setPointerCapture: () => undefined },
+    } as unknown as PointerEvent);
+    component.onPointerMove({ clientX: 121, pointerId: 1 } as unknown as PointerEvent);
+
+    expect(spy.calls.mostRecent().args[0]).toBeGreaterThan(0);
+  });
+
   it('emits recalcIndicators with visible range', () => {
     const spy = jasmine.createSpy('recalc');
     component.recalcIndicators.subscribe(spy);

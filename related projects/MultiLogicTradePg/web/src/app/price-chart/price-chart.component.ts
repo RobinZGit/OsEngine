@@ -566,7 +566,8 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (!this.canInteract()) return;
+    // В режиме скраба жест разрешён даже на пустом графике — иначе нельзя вернуться свайпом назад.
+    if (this.loading || (this.candles.length === 0 && !this.scrubMode)) return;
     if (this.pinchActive) return;
 
     this.dragging = true;
@@ -585,7 +586,8 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (!this.dragging) return;
 
     const delta = event.clientX - this.dragStartX;
-    const shift = Math.round(-delta / this.candleWidth);
+    // Перевёрнутый график (новые свечи слева): тот же жест двигает окно в противоположную сторону.
+    const shift = Math.round((this.chartReversed ? delta : -delta) / this.candleWidth);
     if (this.scrubMode) {
       if (shift !== 0) {
         this.dragStartX = event.clientX;

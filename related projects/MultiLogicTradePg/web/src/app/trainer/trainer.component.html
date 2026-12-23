@@ -15,6 +15,27 @@
     </div>
   }
 
+  <ng-template #tradeZoneTpl let-b="block" let-side="side" let-vertical="vertical">
+    <div class="trade-zone" [class.trade-zone-sell]="side === 'sell'" [class.trade-zone-buy]="side === 'buy'"
+      [class.trade-zone-close]="side === 'sell' ? b.position === 'short' : b.position === 'long'"
+      [class.trade-zone-vertical]="vertical">
+      <div class="trade-zone-label">{{ side === 'sell' ? 'Продажа' : 'Покупка' }}</div>
+      <span class="trade-zone-watermark">{{ side === 'sell' ? 'ПРОДАТЬ' : 'КУПИТЬ' }}</span>
+      <div class="trade-zone-btns">
+        @for (lev of (side === 'sell' ? leverageSellOptions : leverageBuyOptions); track lev) {
+          <button type="button" class="trade-lev-btn"
+            [class.trade-lev-sell]="side === 'sell'" [class.trade-lev-buy]="side === 'buy'"
+            [class.trade-lev-close]="side === 'sell' ? b.position === 'short' : b.position === 'long'"
+            [disabled]="side === 'sell' ? (b.position === 'short' ? !canSell(b) : (b.position === 'long' ? true : !canSell(b))) : (b.position === 'long' ? !canBuy(b) : (b.position === 'short' ? true : !canBuy(b)))"
+            (click)="side === 'sell' ? (b.position === 'short' ? closeBlockPosition(b) : sell(b, lev)) : (b.position === 'long' ? closeBlockPosition(b) : buy(b, lev))"
+            [title]="side === 'sell' ? (b.position === 'short' ? 'Закрыть позицию' : leverageTitle(lev)) : (b.position === 'long' ? 'Закрыть позицию' : leverageTitle(lev))">
+            {{ leverageLabel(lev) }}
+          </button>
+        }
+      </div>
+    </div>
+  </ng-template>
+
   @if (fullscreen) {
     @if (activeBlock; as b) {
       <div class="ml-shell">
@@ -58,6 +79,13 @@
             <span class="ml-widget-sub" [ngClass]="pnlClass(activeTotalPnl)">Финрез {{ formatPnl(activeTotalPnl) }} · % годовых {{ formatPct(activeAnnualPct) || '—' }}</span>
           </div>
 
+          <div class="ml-side-strip ml-side-strip-sell">
+            <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'sell', vertical: true }"></ng-container>
+          </div>
+          <div class="ml-side-strip ml-side-strip-buy">
+            <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'buy', vertical: true }"></ng-container>
+          </div>
+
           <div class="ml-chart">
             <app-price-chart
               [candles]="b.visibleCandles"
@@ -87,6 +115,11 @@
             (click)="onStartPauseClick(b)" [disabled]="b.loading" [title]="startPauseLabel(b)">{{ startPauseLabel(b) }}</button>
           <div class="ml-timebar-right">{{ blockPlayPos(b) }} / {{ blockPlayTotal(b) }}</div>
           <div class="ml-candle-time">{{ activeCandleTimeLabel }}@if (activeElapsedLabel) {<span class="ml-elapsed"> · {{ activeElapsedLabel }}</span>}</div>
+        </div>
+
+        <div class="ml-bottom">
+          <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'sell', vertical: false }"></ng-container>
+          <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'buy', vertical: false }"></ng-container>
         </div>
 
         @if (mobileBlockPickerOpen) {
@@ -526,7 +559,7 @@
             </app-price-chart>
           } @else {
             <div class="split-chart-wrap">
-              <div class="split-pane" [style.width.%]="(primaryOnLeft(b) ? b.splitRatio : (1 - b.splitRatio)) * 100">
+              <div class="split-pane" [style.flex]="(primaryOnLeft(b) ? b.splitRatio : (1 - b.splitRatio)) + ' 1 0'">
                 <div class="split-pane-label">{{ selectedTfOption?.label || 'Таймфрейм' }}</div>
                 <app-price-chart
                   [candles]="b.visibleCandles"
@@ -548,7 +581,7 @@
               <div class="split-divider" (pointerdown)="onSplitDividerPointerDown($event, b)" title="Разделитель, перетащите для изменения соотношения панелей">
                 <div class="split-divider-grip"></div>
               </div>
-              <div class="split-pane" [style.width.%]="(primaryOnLeft(b) ? (1 - b.splitRatio) : b.splitRatio) * 100">
+              <div class="split-pane" [style.flex]="(primaryOnLeft(b) ? (1 - b.splitRatio) : b.splitRatio) + ' 1 0'">
                 <div class="split-pane-label split-pane-label-secondary">{{ secondaryLabelForBlock(b) }}</div>
                 <app-price-chart
                   [candles]="b.secondaryVisibleCandles"
@@ -572,16 +605,9 @@
           }
         </div>
 
-        <div class="block-head-actions block-actions-under">
-          <button type="button" class="tca-btn tca-buy" [class.tca-close]="b.position !== 'flat'" [class.tca-close-sell]="b.position !== 'flat'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canBuy(b)" (click)="buy(b)" [class.btn-flash-3]="!!b.buyBtnFlash" [title]="b.position !== 'flat' ? 'Закрыть текущую позицию' : 'Купить: базовый вход'">
-            <span class="tca-main">{{ b.buyBtnFlash?.text || (b.position !== 'flat' ? 'Закрыть' : 'Купить') }}</span>
-            <span class="tca-sub" [class.finres-bright-pos]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position !== 'flat' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : 'рычаг' }}</span>
-          </button>
-
-          <button type="button" class="tca-btn tca-sell" [class.tca-close]="b.position !== 'flat'" [class.tca-close-sell]="b.position !== 'flat'" [class.tca-open-pos]="b.position !== 'flat'" [disabled]="!canSell(b)" (click)="sell(b)" [class.btn-flash-3]="!!b.sellBtnFlash" [title]="b.position !== 'flat' ? 'Закрыть текущую позицию' : 'Продать: базовый вход'">
-            <span class="tca-main">{{ b.sellBtnFlash?.text || (b.position !== 'flat' ? 'Закрыть' : 'Продать') }}</span>
-            <span class="tca-sub" [class.finres-bright-pos]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) >= 0" [class.finres-bright-neg]="b.position !== 'flat' && (unrealizedPnl(b) ?? 0) < 0">{{ b.position !== 'flat' ? (formatPnl(unrealizedPnl(b)) + (formatPct(unrealizedPnlPct(b)) ? ' (' + formatPct(unrealizedPnlPct(b)) + ')' : '')) : 'рычаг' }}</span>
-          </button>
+        <div class="block-head-actions block-actions-under trade-actions-under">
+          <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'sell', vertical: false }"></ng-container>
+          <ng-container *ngTemplateOutlet="tradeZoneTpl; context: { $implicit: null, block: b, side: 'buy', vertical: false }"></ng-container>
 
           <div class="signal-toggles">
             <div class="signal-toggle-item">

@@ -113,6 +113,31 @@
 .block-head-actions { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; flex: 1 1 400px; }
 /* Действия блока (Купить/Продать, TP/SL, старт, финрез) — под графиком. */
 .block-actions-under { flex: 1 1 auto; width: 100%; padding: 8px 12px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+.trade-actions-under { align-items: stretch; gap: 10px; flex-wrap: nowrap; }
+.trade-zone { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: 6px 8px 8px; border: 2px solid transparent; border-radius: 12px; overflow: hidden; }
+.trade-zone-sell { background: rgba(254,226,226,.65); border-color: rgba(220,38,38,.35); }
+.trade-zone-buy { background: rgba(220,252,231,.65); border-color: rgba(22,163,74,.35); }
+.trade-zone-close.trade-zone-sell, .trade-zone-close.trade-zone-buy { background: rgba(255,237,213,.75); border-color: rgba(234,88,12,.45); }
+.trade-zone-label { position: relative; z-index: 2; padding: 0 2px 4px 2px; font-size: 12px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; line-height: 1; pointer-events: none; user-select: none; }
+.trade-zone-sell .trade-zone-label { color: #b91c1c; }
+.trade-zone-buy .trade-zone-label { color: #15803d; }
+.trade-zone-close .trade-zone-label { color: #c2410c; }
+.trade-zone-watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(18px, 2.4vw, 30px); font-weight: 900; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; user-select: none; line-height: 1; }
+.trade-zone-sell .trade-zone-watermark { color: rgba(220,38,38,.10); }
+.trade-zone-buy .trade-zone-watermark { color: rgba(22,163,74,.10); }
+.trade-zone-close .trade-zone-watermark { color: rgba(234,88,12,.16); }
+.trade-zone-btns { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; flex: 1 1 auto; }
+.trade-lev-btn { min-width: 0; min-height: 52px; padding: 4px 2px; border-radius: 10px; border: 1px solid transparent; font-size: 15px; font-weight: 900; line-height: 1; cursor: pointer; font-family: inherit; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.trade-lev-btn:disabled { opacity: .42; cursor: default; }
+.trade-lev-btn:not(:disabled):hover { filter: brightness(0.98); }
+.trade-lev-sell { background: #fee2e2; color: #b91c1c; border-color: #ef4444; }
+.trade-lev-buy { background: #dcfce7; color: #166534; border-color: #22c55e; }
+.trade-lev-close.trade-lev-sell, .trade-lev-close.trade-lev-buy { background: #fed7aa; color: #9a3412; border-color: #f97316; }
+@media (max-width: 900px) {
+  .trade-actions-under { flex-wrap: wrap; }
+  .trade-zone { flex: 1 1 100%; }
+  .trade-lev-btn { min-height: 44px; font-size: 13px; }
+}
 .block-head-right { display: flex; align-items: flex-start; gap: 8px; margin-left: auto; }
 .block-del { width: 28px; height: 28px; border: 1px solid #fca5a5; border-radius: 7px; background: #fff; color: #dc2626; font-size: 14px; font-weight: 800; cursor: pointer; line-height: 1; flex-shrink: 0; }
 .block-del:hover { background: #fee2e2; }
@@ -395,7 +420,7 @@
 .ml-widget:active { cursor: grabbing; }
 .ml-widget-label { font-size: 9px; line-height: 1.1; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #94a3b8; white-space: nowrap; }
 .ml-widget-value { font-size: 18px; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ml-widget-sub { font-size: 10px; line-height: 1.15; white-space: nowrap; color: #cbd5e1; }
+.ml-widget-sub { font-size: 10px; line-height: 1.2; white-space: normal; color: #cbd5e1; max-width: 220px; }
 .ml-widget .pnl-pos { color: #4ade80; }
 .ml-widget .pnl-neg { color: #f87171; }
 .ml-widget .pnl-flat { color: #e5e7eb; }
@@ -415,7 +440,9 @@
 .ml-timebar.time-at-left { padding-left: 210px; padding-right: 10px; }
 .ml-elapsed { font-weight: 900; }
 
-.ml-bottom { flex: 0 0 36vh; min-height: 132px; max-height: 250px; display: flex; align-items: stretch; gap: 5px; min-width: 0; }
+.ml-bottom { flex: 0 0 auto; min-height: 80px; max-height: none; display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.ml-bottom .trade-zone { flex: 1 1 0; }
+.ml-side-strip { display: none; }
 .ml-side { flex: 0 0 23%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .ml-lev-btn { border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 900; line-height: 1; cursor: pointer; font-family: inherit; padding: 0; touch-action: manipulation; }
 .ml-lev-sell { background: rgba(220,38,38,.12); border-color: rgba(248,113,113,.55); color: #fecaca; }
@@ -495,9 +522,38 @@
   .ml-candle-time { display: none; }
   .ml-speed { max-width: 52%; }
   .ml-side { flex-basis: 25%; }
+  /* Вертикальные полосы кнопок по краям (продажа слева, покупка справа) для управления большими пальцами; нижняя полоса сохраняется. */
+  .ml-side-strip { position: absolute; top: 0; bottom: 0; z-index: 46; display: flex; width: 56px; flex-direction: column; padding: 5px 4px; box-sizing: border-box; border: 2px solid transparent; border-radius: 10px; overflow: hidden; }
+  .ml-side-strip-sell { left: 2px; background: rgba(254,226,226,.92); border-color: rgba(220,38,38,.4); }
+  .ml-side-strip-buy { right: 2px; background: rgba(220,252,231,.92); border-color: rgba(22,163,74,.4); }
+  .ml-side-strip .trade-zone.trade-zone-close { background: rgba(255,237,213,.94); border-color: rgba(234,88,12,.5); }
+  .ml-side-strip .trade-zone { flex: 1 1 auto; min-height: 0; padding: 4px 3px; border: none; background: transparent; border-radius: 0; }
+  .ml-side-strip .trade-zone-label { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; padding: 0; position: absolute; left: 0; right: 0; top: 4px; text-align: center; }
+  .ml-side-strip .trade-zone-watermark { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 8px; top: 22px; bottom: auto; left: 0; right: 0; display: block; text-align: center; }
+  .ml-side-strip-sell .trade-zone-watermark { color: rgba(220,38,38,.3); }
+  .ml-side-strip-buy .trade-zone-watermark { color: rgba(22,163,74,.3); }
+  .ml-side-strip .trade-zone-close .trade-zone-watermark { color: rgba(234,88,12,.38); }
+  .ml-side-strip .trade-zone-btns { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 5px; padding-top: 8px; height: 100%; }
+  .ml-side-strip .trade-lev-btn { min-height: 0; height: 100%; font-size: 12px; border-radius: 8px; padding: 0 1px; touch-action: manipulation; }
+  .ml-bottom { gap: 6px; min-height: 92px; padding: 5px; }
+  .ml-bottom .trade-zone { padding: 5px; border-width: 1px; }
+  .ml-bottom .trade-zone-label { font-size: 10px; padding-bottom: 2px; }
+  .ml-bottom .trade-lev-btn { min-height: 46px; font-size: 11px; padding: 2px 1px; }
+  .ml-bottom .trade-zone-watermark { font-size: 14px; }
+  /* Виджеты в портрете в 2 компактных колонках между полосами: финрез, остаток и % годовых всегда видны. */
+  .ml-widget { left: auto !important; top: auto !important; right: auto !important; width: calc(50% - 64px) !important; min-width: 0 !important; max-width: none !important; padding: 3px 5px; border-radius: 7px; }
+  .ml-widget-total, .ml-widget-annual, .ml-widget-current { left: 62px !important; }
+  .ml-widget-paper, .ml-widget-tf, .ml-widget-final { right: 62px !important; }
+  .ml-widget-total, .ml-widget-paper { top: 48px !important; }
+  .ml-widget-annual, .ml-widget-tf { top: 98px !important; }
+  .ml-widget-current, .ml-widget-final { top: 148px !important; }
+  .ml-widget-label { font-size: 8px; }
+  .ml-widget-value { font-size: 12px; }
+  .ml-widget-sub { font-size: 9px; max-width: none !important; }
+  .ml-menu-toggle { top: 6px; left: 62px; right: auto; width: 30px; height: 30px; font-size: 18px; }
 }
 @media (max-height: 380px) {
-  .ml-bottom { flex-basis: 33vh; min-height: 112px; }
+  .ml-bottom { flex-basis: auto; min-height: 112px; }
   .ml-big-main { font-size: 18px; }
   .ml-footer { flex-basis: 34px; }
   .ml-pill { height: 30px; }

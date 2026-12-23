@@ -100,8 +100,8 @@ describe('trainer-export', () => {
     };
     const html = buildTrainerExportHtml(data);
     expect(html).toContain("code:'POLY'");
-    expect(html).toContain('Свечи:');
-    expect(html).toContain('Комиссия:');
+    expect(html).toContain('Комиссия, %');
+    expect(html).toContain('Ширина канала');
     expect(html).not.toContain('?????');
     const m = html.match(/const DATA = (\{.*\});\n/);
     expect(m).toBeTruthy();
@@ -191,5 +191,141 @@ describe('trainer-export', () => {
     }
     expect(html).toContain('mono:true');
     expect(html).toContain('ml-split-divider');
+    expect(html).toContain('id="chartRow"');
+    expect(html).toContain('id="sellStripBtns"');
+    expect(html).toContain('id="buyStripBtns"');
+    expect(html).toContain('>Продажа<');
+    expect(html).toContain('>Покупка<');
+    expect(html).not.toContain('id="closeAllBtn"');
   });
+
+  it('keeps candle step fixed when the split divider is dragged', () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-21T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 1,
+        timeframes: [{ id: 1, tf: '1m', sec: 60 }],
+        byTf: { '1': buildExportTfData(1, '1m', 60, mkCandles(200, Date.UTC(2026, 0, 1), 60000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+
+    // Шаг свечи фиксирован, число видимых свечей зависит от ширины панели.
+    expect(html).toContain('const CANDLE_PX = 7');
+    expect(html).toContain('function chartFitCount');
+    expect(html).toContain('const windowSize=Math.min(n, chartFitCount(W))');
+    expect(html).not.toContain('const windowSize=140');
+    expect(html).toContain("window.addEventListener('resize', redrawAll);");
+    expect(html).toContain("const redrawAll = ()=>{ drawChartAll(); syncPickers(); };");
+  });
+
+  it('plays a sound on both open and close execution', () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-21T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain("playTradeSound('close');");
+    expect(html).toContain("playTradeSound(side==='long'?'buy':'sell');");
+    expect(html).toContain("kind==='buy' ? 880 : kind==='sell' ? 520 : 660");
+  });
+
+  it('recomputes KELTNER on battle candles and keeps price scale free of outliers (АЛРОСА simulation)', async () => {
+    const exportCandles = mkCandles(60, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-21T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [{ uid: 'k1', type: 'KELTNER', period: 20, color: '#2563eb' }],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'АЛРОСА', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, exportCandles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const battleCandles = Array.from({ length: 220 }, (_, i) => {
+      const p = 1050 + Math.sin(i / 7) * 25 + i * 0.2;
+      return {
+        time: new Date(Date.UTC(2026, 11, 22, 10, 0) + i * 300000).toISOString(),
+        open: q(p - 2), high: q(p + 4), low: q(p - 5), close: q(p + 1), volume: 1000,
+      };
+    });
+
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      expect(win).toBeTruthy();
+      const instrument = { uid: 'alrs-uid', figi: 'BBG004730JJ5', ticker: 'ALRS', lot: 10, classCode: 'TQBR', apiOk: true };
+      win.tbankRequest = async (methodPath: string) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles: battleCandles };
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub-token';
+      st.battleAccountId = 'stub-account';
+      st.battleMode = true;
+      await win.loadBattleCandles(true);
+
+      const candles = win.candles();
+      expect(candles.length).toBe(220);
+      const mid = st.indicatorSeries.find((s: any) => s.lineCode === 'MIDDLE');
+      expect(mid).toBeTruthy();
+      expect(mid.values.length).toBe(candles.length);
+      const lastMid = mid.values[mid.values.length - 1];
+      expect(Number.isFinite(lastMid)).toBeTrue();
+      expect(lastMid).toBeGreaterThan(950);
+      expect(lastMid).toBeLessThan(1250);
+
+      // Выброс в одной из линий не должен растягивать ценовую шкалу.
+      const upper = st.indicatorSeries.find((s: any) => s.lineCode === 'UPPER');
+      upper.values[upper.values.length - 1] = 1000000;
+      const labels: string[] = [];
+      const origGetContext = win.HTMLCanvasElement.prototype.getContext;
+      win.HTMLCanvasElement.prototype.getContext = function (...args: any[]) {
+        const ctx = origGetContext.apply(this, args);
+        if (ctx && !ctx.__mlPatched) {
+          ctx.__mlPatched = true;
+          const origFillText = ctx.fillText.bind(ctx);
+          ctx.fillText = (text: string, ...rest: any[]) => {
+            labels.push(String(text));
+            return origFillText(text, ...rest);
+          };
+        }
+        return ctx;
+      };
+      try { win.render(); } finally { win.HTMLCanvasElement.prototype.getContext = origGetContext; }
+      const prices = labels
+        .map(s => Number(String(s).replace(/\s/g, '').replace(',', '.').replace(/[^\d.-]/g, '')))
+        .filter(n => Number.isFinite(n) && n > 500 && n < 5000);
+      expect(prices.length).toBeGreaterThan(0);
+      expect(Math.max(...prices)).toBeLessThan(1500);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
 });

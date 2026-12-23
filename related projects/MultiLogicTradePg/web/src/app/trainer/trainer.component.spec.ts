@@ -54,6 +54,20 @@ describe('TrainerComponent', () => {
     expect(startSpy.calls.argsFor(1)[0].id).toBe('b2');
   });
 
+  it('plays a sound on open and close of a position', () => {
+    const sound = spyOn(component as any, 'playTradeSound');
+    const dt = '2026-01-01T00:00:00.000Z';
+    const b: any = {
+      position: 'flat', entryPrice: null, entryDt: null, trades: [], tradeMarkers: [],
+      totalPnl: 0, positionQty: 1, entryCommission: 0, visibleCandles: [],
+    };
+    (component as any).openPosition(b, 'long', 100, dt);
+    expect(sound).toHaveBeenCalledWith('buy');
+    (component as any).closePosition(b, 110, '2026-01-01T00:05:00.000Z');
+    expect(sound).toHaveBeenCalledWith('close');
+    expect(b.position).toBe('flat');
+  });
+
   it('does nothing when timeframe is unchanged', () => {
     const startSpy = spyOn(component, 'startBlock').and.returnValue(Promise.resolve());
     component.timeframeId = 5;
@@ -133,6 +147,36 @@ describe('TrainerComponent', () => {
     expect(component.secondaryTfOptions.map((o) => o.sec)).toEqual([180, 300, 900]);
   });
 
+  it('keeps both charts non-empty when scrubbing the secondary timeframe past the start', () => {
+    const candles: PriceCandle[] = Array.from({ length: 100 }, (_, i) => ({
+      dt: `2026-01-01 10:${String(i).padStart(2, '0')}:00`,
+      open_price: 100, high_price: 101, low_price: 99, close_price: 100, volume: 10,
+    }));
+    component.battleMode = false;
+    component.timeframes = [{ id: 1, sec: 60, tf: '1m' }] as any;
+    component.timeframeId = 1;
+    component.tfOptions = [{ kind: 'real', key: 'real:1', id: 1, sec: 60, label: '1m' }];
+    component.selectedTfKey = 'real:1';
+    const b = {
+      id: 'b1', started: true, playing: false, finished: false, hasPlayed: true,
+      securityId: 10, securityName: 'SBER', loading: false, loadingError: null,
+      allCandles: candles, visibleCandles: candles.slice(0, 40), baseAllCandles: [], composed: null,
+      secondaryTfSec: 300, secondaryAllCandles: [], secondaryVisibleCandles: [], secondaryIndicatorSeries: [],
+      splitRatio: 0.5, splitSwap: false, playIndex: 40,
+      indicators: [], indicatorSeries: [], trades: [], position: 'flat', pendingOrder: null,
+    } as any;
+    component.blocks = [b];
+    spyOn(component, 'rebuildIndicators').and.stub();
+    spyOn(component as any, 'tryExecutePendingOrder').and.stub();
+    spyOn(component as any, 'maybeAutoCloseBySignal').and.stub();
+    spyOn(component as any, 'maybeAutoTradeByLogicSignals').and.stub();
+
+    component.onSecondaryChartScrub(b, -100);
+
+    expect(b.playIndex).toBeGreaterThanOrEqual(5);
+    expect(b.visibleCandles.length).toBeGreaterThan(0);
+  });
+
   it('calcPoly reproduces a quadratic close series and its channel', () => {
     const candles: PriceCandle[] = Array.from({ length: 60 }, (_, i) => {
       const close = 100 + 2 * i + 0.5 * i * i;
@@ -199,16 +243,16 @@ describe('TrainerComponent', () => {
     expect(component.exportStatus).toContain('APK');
   });
 
-  it('scales order qty by base/leverage (base=10% deposit, 1x=100%, capped at 10x)', () => {
+  it('scales order qty by leverage (0.1x=10%, 1x=100%, 2x=200%, 4x=400%, 8x=800% deposit)', () => {
     component.depositFraction = 0.1;
     const block: any = { visibleCandles: [{ close_price: 100 }], allCandles: [{ close_price: 100 }] };
-    // Base (big Buy/Sell button) = 10% of nominal deposit.
     expect(component.orderQty(block, 'base')).toBe(1000); // 1_000_000 * 0.1 / 100
-    // Leverage buttons: 1x = 100% deposit, 2x = 200%, etc.
+    expect(component.orderQty(block, 0.1)).toBe(1000);
     expect(component.orderQty(block, 1)).toBe(10000);
-    expect(component.orderQty(block, 3)).toBe(30000);
-    expect(component.orderQty(block, 10)).toBe(100000);
-    expect(component.orderQty(block, 99)).toBe(100000); // capped to 10x
+    expect(component.orderQty(block, 2)).toBe(20000);
+    expect(component.orderQty(block, 4)).toBe(40000);
+    expect(component.orderQty(block, 8)).toBe(80000);
+    expect(component.leverageLabel(0.1)).toBe('0.1x');
   });
 
   it('closeAllPositions closes open positions in offline blocks', async () => {
