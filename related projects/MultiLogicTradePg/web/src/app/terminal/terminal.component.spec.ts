@@ -462,7 +462,8 @@ describe('TerminalComponent — остаток на счёте и отклоне
         return of({ ok: true, source: 'tbank', prices: [{ security_id: 101, price: 110 }] });
       },
     };
-    (c as any).stateSvc = { checkStops: () => { stopChecks.push(1); return of({ ok: true }); } };
+    // refreshAllPrices планирует отложенный reloadTradesAfterStops() — заглушка должна отвечать и на getTrades.
+    (c as any).stateSvc = { checkStops: () => { stopChecks.push(1); return of({ ok: true }); }, getTrades: () => NEVER };
     c.refreshAllPrices();
     // Только бумага с ненулевым остатком; запрос идёт с force=1 (мимо троттлинга).
     expect(calls.length).toBe(1);
