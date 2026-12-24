@@ -219,7 +219,7 @@ describe('trainer-export', () => {
     expect(html).toContain('const windowSize=Math.min(n, chartFitCount(W))');
     expect(html).not.toContain('const windowSize=140');
     expect(html).toContain("window.addEventListener('resize', redrawAll);");
-    expect(html).toContain("const redrawAll = ()=>{ drawChartAll(); syncPickers(); };");
+    expect(html).toContain("const redrawAll = ()=>{ syncScreenOrientation(); clampWidgetsToArea(); drawChartAll(); syncPickers(); };");
   });
 
   it('plays a sound on both open and close execution', () => {
@@ -323,6 +323,146 @@ describe('trainer-export', () => {
         .filter(n => Number.isFinite(n) && n > 500 && n < 5000);
       expect(prices.length).toBeGreaterThan(0);
       expect(Math.max(...prices)).toBeLessThan(1500);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('rotates portrait layout along the long side and keeps widgets draggable', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('html.ml-rotated .page{position:fixed;left:0;top:0;width:100dvh;height:100dvw;transform:translateX(100dvw) rotate(90deg);transform-origin:0 0}');
+    expect(html).toContain('html:not(.ml-rotated) .ml-widget{left:auto !important');
+    expect(html).toContain('const startX=localPoint(ev, wrap).x');
+    expect(html).toContain('const dx = localPoint(e, canvas).x - chartScrub.lastX;');
+
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '400px';
+    iframe.style.height = '800px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      expect(doc.documentElement.classList.contains('ml-rotated')).toBeTrue();
+
+      const page = doc.getElementById('page');
+      const el = doc.getElementById('widgetTotal');
+      // В повёрнутом на 90° по часовой стрелке экране:
+      // физический X = ar.right - логический Y, физический Y = ar.top + логический X.
+      const ar = page.getBoundingClientRect();
+      const startLeft = el.offsetLeft, startTop = el.offsetTop;
+      const px = ar.right - (startTop + el.offsetHeight / 2);
+      const py = ar.top + (startLeft + el.offsetWidth / 2);
+      win.startWidgetDrag({ button: 0, pointerId: 7, clientX: px, clientY: py }, 'widgetTotal');
+      win.onWidgetDragMove({ pointerId: 7, clientX: px - 20, clientY: py + 40 });
+      win.onWidgetDragEnd({ pointerId: 7 });
+      expect(el.offsetLeft).toBe(startLeft + 40);
+      expect(el.offsetTop).toBe(startTop + 20);
+
+      // Альбом: поворот отключается, перетаскивание остаётся обычным.
+      iframe.style.width = '800px';
+      iframe.style.height = '400px';
+      void win.innerWidth;
+      win.dispatchEvent(new Event('resize'));
+      expect(doc.documentElement.classList.contains('ml-rotated')).toBeFalse();
+      const ar2 = page.getBoundingClientRect();
+      const l2 = el.offsetLeft, t2 = el.offsetTop;
+      const px2 = ar2.left + l2 + el.offsetWidth / 2;
+      const py2 = ar2.top + t2 + el.offsetHeight / 2;
+      win.startWidgetDrag({ button: 0, pointerId: 8, clientX: px2, clientY: py2 }, 'widgetTotal');
+      win.onWidgetDragMove({ pointerId: 8, clientX: px2 - 15, clientY: py2 + 10 });
+      win.onWidgetDragEnd({ pointerId: 8 });
+      expect(el.offsetLeft).toBe(l2 - 15);
+      expect(el.offsetTop).toBe(t2 + 10);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('keeps the bottom button row compact and lets widgets drag onto it', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:stretch;padding:4px 6px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:56px}');
+    expect(html).toContain('.ml-lev{min-width:0;min-height:26px;');
+
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '400px';
+    iframe.style.height = '800px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const page = doc.getElementById('page');
+      const bottom = doc.querySelector('.ml-bottom') as HTMLElement;
+      const lev = doc.querySelector('.ml-bottom .ml-lev') as HTMLElement;
+      // Логическая высота (без учёта поворота) нижнего ряда кнопок уменьшена примерно вдвое.
+      expect(bottom.offsetHeight).toBeLessThan(60);
+      expect(lev.offsetHeight).toBeLessThan(32);
+
+      const logicalCenter = (node: HTMLElement) => {
+        let x = node.offsetWidth / 2, y = node.offsetHeight / 2, cur: HTMLElement | null = node;
+        while (cur && cur !== page) {
+          x += cur.offsetLeft;
+          y += cur.offsetTop;
+          cur = cur.offsetParent as HTMLElement | null;
+        }
+        return { x, y };
+      };
+      const toPhysical = (p: { x: number; y: number }) => {
+        const pr = page.getBoundingClientRect();
+        return doc.documentElement.classList.contains('ml-rotated')
+          ? { clientX: pr.right - p.y, clientY: pr.top + p.x }
+          : { clientX: pr.left + p.x, clientY: pr.top + p.y };
+      };
+
+      const el = doc.getElementById('widgetTotal') as HTMLElement;
+      const from = toPhysical(logicalCenter(el));
+      const to = toPhysical(logicalCenter(bottom));
+      win.startWidgetDrag({ button: 0, pointerId: 11, clientX: from.clientX, clientY: from.clientY }, 'widgetTotal');
+      win.onWidgetDragMove({ pointerId: 11, clientX: to.clientX, clientY: to.clientY });
+      win.onWidgetDragEnd({ pointerId: 11 });
+
+      const targetLogical = logicalCenter(bottom);
+      expect(el.offsetTop + el.offsetHeight / 2).toBeCloseTo(targetLogical.y, 0);
+      // Виджет поверх кнопок: попадание указателя в эту точку находит виджет, а не кнопку.
+      const hit = doc.elementFromPoint(to.clientX, to.clientY);
+      expect(el === hit || el.contains(hit)).toBeTrue();
     } finally {
       iframe.remove();
       jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;

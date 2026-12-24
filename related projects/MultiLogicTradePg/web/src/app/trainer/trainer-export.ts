@@ -108,7 +108,7 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .head-pnl.signal-close-text.signal-close-sl{color:#991b1b;background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.32)}
 .head-pnl.signal-close-text .val{font-size:14px;font-weight:900}
 .chart-card{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:relative;display:flex;flex-direction:column}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
+.chart-wrap{flex:1 1 0;min-height:120px;height:0;padding:4px 6px;position:static;display:flex;flex-direction:column}.chart-wrap canvas{width:100%;height:100%;display:block;background:#fff;border:1px solid #e2e8f0;border-radius:8px}
 .ml-chart-row{display:flex;align-items:stretch;gap:8px;flex:1 1 0;min-height:0;width:100%;overflow:hidden}
 .ml-chart-row .ml-split-wrap{flex:1 1 0%;min-width:0;min-height:0;width:auto !important;height:auto !important;max-width:100%}
 .ml-side-strip{display:flex;flex:0 0 68px;min-width:0;flex-direction:column;padding:6px 4px;box-sizing:border-box;border:2px solid transparent;border-radius:12px;overflow:hidden;position:relative}
@@ -160,7 +160,9 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-widget-sub{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:#64748b;white-space:normal;overflow:visible;text-overflow:clip}
 .ml-widget-sub .pos{color:var(--green)}.ml-widget-sub .neg{color:var(--red)}.ml-widget-sub .flat{color:#64748b}
 .ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left}
-.ml-chart-area{position:relative}
+/* Виджеты/меню позиционируются относительно .page, чтобы их можно было
+   перетаскивать и на нижний ряд кнопок, а не только на область графика. */
+.ml-chart-area{position:static}
 .ml-speedbar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid #e2e8f0;background:#f8fafc}
 .ml-speed{display:flex;align-items:center;gap:8px;min-width:180px;max-width:320px;flex:1 1 220px}
 .ml-speed-label{font-size:11px;font-weight:800;color:#334155;min-width:44px;white-space:nowrap}
@@ -170,21 +172,21 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-start-btn.paused{background:#16a34a;border-color:#15803d;box-shadow:0 4px 10px rgba(22,163,74,.22)}
 .ml-start-btn:disabled{opacity:.45;cursor:default}
 .ml-timebar-info{font-size:12px;color:#475569;font-weight:700;margin-left:auto;white-space:nowrap}
-.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch;padding:8px 10px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:112px}
-.ml-trade-zone{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:112px;border-radius:14px;overflow:hidden;border:2px solid transparent}
+.ml-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:stretch;padding:4px 6px;border-top:1px solid #e2e8f0;background:#f8fafc;flex:0 0 auto;min-height:56px}
+.ml-trade-zone{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:48px;border-radius:10px;overflow:hidden;border:2px solid transparent}
 .ml-trade-zone-sell{background:rgba(254,226,226,.72);border-color:rgba(220,38,38,.35)}
 .ml-trade-zone-buy{background:rgba(220,252,231,.72);border-color:rgba(22,163,74,.35)}
 .ml-trade-zone-close{background:rgba(255,237,213,.88);border-color:rgba(234,88,12,.45);box-shadow:inset 0 0 0 1px rgba(234,88,12,.18)}
-.ml-zone-label{position:relative;z-index:2;padding:5px 10px 0 10px;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;line-height:1;pointer-events:none;user-select:none}
+.ml-zone-label{position:relative;z-index:2;padding:2px 8px 0 8px;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;line-height:1;pointer-events:none;user-select:none}
 .ml-trade-zone-sell .ml-zone-label{color:#b91c1c}
 .ml-trade-zone-buy .ml-zone-label{color:#15803d}
 .ml-trade-zone-close .ml-zone-label{color:#c2410c}
-.ml-trade-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(20px,2.6vw,34px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;pointer-events:none;user-select:none;line-height:1}
+.ml-trade-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(12px,1.8vw,18px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;pointer-events:none;user-select:none;line-height:1}
 .ml-trade-zone-sell .ml-trade-watermark{color:rgba(220,38,38,.10)}
 .ml-trade-zone-buy .ml-trade-watermark{color:rgba(22,163,74,.10)}
 .ml-trade-zone-close .ml-trade-watermark{color:rgba(234,88,12,.16)}
-.ml-side{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:stretch;flex:1 1 auto;min-width:0;padding:6px}
-.ml-lev{min-width:0;min-height:56px;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.ml-side{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;align-items:stretch;flex:1 1 auto;min-width:0;padding:3px}
+.ml-lev{min-width:0;min-height:26px;padding:1px 2px;border:1px solid transparent;border-radius:7px;font-size:11px;font-weight:900;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .ml-lev:hover:not(:disabled){filter:brightness(.98)}
 .ml-lev:disabled{opacity:.45;cursor:default}
 .ml-lev-sell{background:#fee2e2;color:#b91c1c;border-color:#ef4444}
@@ -200,30 +202,30 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ind-wrap.open{display:block}
 .ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
 @media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;min-height:auto}.ml-trade-zone-sell{grid-column:1}.ml-trade-zone-buy{grid-column:2}}
-@media (max-width:700px){.ml-widget-value{font-size:16px}.ml-speedbar{flex-wrap:wrap}.ml-timebar-info{margin-left:0}.ml-lev{min-height:44px;font-size:13px}.ml-trade-watermark{font-size:20px}}
+@media (max-width:700px){html:not(.ml-rotated) .ml-widget-value{font-size:16px}html:not(.ml-rotated) .ml-speedbar{flex-wrap:wrap}html:not(.ml-rotated) .ml-timebar-info{margin-left:0}html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}html:not(.ml-rotated) .ml-trade-watermark{font-size:12px}}
 @media (orientation:portrait){
-  /* Вертикальные полосы Купить/Продать слева и справа от графика (дублируют нижние). */
-  .ml-chart-row{gap:4px}
-  .ml-side-strip{flex:0 0 56px;padding:5px 3px}
-  .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
-  .ml-strip-btns{gap:5px;padding-top:18px}
-  .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
-  .ml-bottom{gap:6px;padding:6px 6px;min-height:auto}
-  .ml-trade-zone{min-height:70px;padding:5px;border-width:1px}
-  .ml-trade-zone .ml-side{gap:4px}
-  .ml-lev{min-height:50px;font-size:11px}
-  /* Виджеты в 2 колонки между полосами, без налезания. */
-  .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
-  #widgetTotal,#widgetAnnual,#widgetCurrent{left:62px !important}
-  #widgetPaper,#widgetTf,#widgetSecTf{right:62px !important}
-  #widgetTotal,#widgetPaper{top:40px !important}
-  #widgetAnnual,#widgetTf{top:88px !important}
-  #widgetCurrent,#widgetSecTf{top:136px !important}
-  .ml-widget-label{font-size:8px}
-  .ml-widget-value{font-size:12px}
-  .ml-widget-sub{font-size:9px;max-width:none !important;white-space:normal}
-  .ml-menu-toggle{top:6px;left:62px;right:auto;width:30px;height:30px;font-size:18px}
-  .ml-menu{top:40px;left:62px;right:auto;width:calc(100% - 124px)}
+  /* Запасной портретный вид на случай, если JS не включил поворот.
+     При активном повороте страницы эти переопределения (и фиксация виджетов) не действуют. */
+  html:not(.ml-rotated) .ml-chart-row{gap:4px}
+  html:not(.ml-rotated) .ml-side-strip{flex:0 0 56px;padding:5px 3px}
+  html:not(.ml-rotated) .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
+  html:not(.ml-rotated) .ml-strip-btns{gap:5px;padding-top:18px}
+  html:not(.ml-rotated) .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
+  html:not(.ml-rotated) .ml-bottom{gap:4px;padding:3px 4px;min-height:auto}
+  html:not(.ml-rotated) .ml-trade-zone{min-height:38px;padding:3px;border-width:1px}
+  html:not(.ml-rotated) .ml-trade-zone .ml-side{gap:3px;padding:3px}
+  html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}
+  html:not(.ml-rotated) .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
+  html:not(.ml-rotated) #widgetTotal,html:not(.ml-rotated) #widgetAnnual,html:not(.ml-rotated) #widgetCurrent{left:62px !important}
+  html:not(.ml-rotated) #widgetPaper,html:not(.ml-rotated) #widgetTf,html:not(.ml-rotated) #widgetSecTf{right:62px !important}
+  html:not(.ml-rotated) #widgetTotal,html:not(.ml-rotated) #widgetPaper{top:40px !important}
+  html:not(.ml-rotated) #widgetAnnual,html:not(.ml-rotated) #widgetTf{top:88px !important}
+  html:not(.ml-rotated) #widgetCurrent,html:not(.ml-rotated) #widgetSecTf{top:136px !important}
+  html:not(.ml-rotated) .ml-widget-label{font-size:8px}
+  html:not(.ml-rotated) .ml-widget-value{font-size:12px}
+  html:not(.ml-rotated) .ml-widget-sub{font-size:9px;max-width:none !important;white-space:normal}
+  html:not(.ml-rotated) .ml-menu-toggle{top:6px;left:62px;right:auto;width:30px;height:30px;font-size:18px}
+  html:not(.ml-rotated) .ml-menu{top:40px;left:62px;right:auto;width:calc(100% - 124px)}
 }
 .ind-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9}
 .ind-bar select,.ind-bar input{height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:0 6px;font-size:12px}
@@ -251,13 +253,20 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-split-wrap.on .ml-split-divider,.ml-split-wrap.on #paneSecondary{display:block}
 .ml-split-label{position:absolute;left:0;right:0;top:0;z-index:2;font-size:11px;font-weight:800;color:#334155;padding:2px 6px;background:rgba(255,255,255,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ml-split-label.secondary{color:#0f766e}
+/* Режим экрана: если высота больше ширины, поворачиваем всю страницу на 90°,
+   чтобы график и кнопки всегда выстраивались вдоль длинной стороны. */
+html.ml-rotated,html.ml-rotated body{width:100dvh;height:100dvw;overflow:hidden}
+html.ml-rotated .page{position:fixed;left:0;top:0;width:100dvh;height:100dvw;transform:translateX(100dvw) rotate(90deg);transform-origin:0 0}
+html.ml-rotated .chart-wrap{height:0;min-height:0}
+html.ml-rotated .ml-menu{width:min(360px,calc(100dvh - 24px));max-height:calc(100dvw - 80px)}
 </style>
+<script>if(window.innerHeight>window.innerWidth)document.documentElement.classList.add('ml-rotated');</script>
 </head>
 <body>
 <div class="page" id="page">
 
 <div class="card chart-card">
-  <div class="ml-chart-area chart-wrap" id="chartArea" style="position:relative">
+  <div class="ml-chart-area chart-wrap" id="chartArea">
     <button class="ml-menu-toggle" onclick="toggleMenu()" title="Меню">⋮</button>
     <div class="ml-widget ml-widget-total" id="widgetTotal" style="left:84px;top:10px" onpointerdown="startWidgetDrag(event,'widgetTotal')">
       <span class="ml-widget-label">Текущий остаток</span>
@@ -637,9 +646,9 @@ function startSplitDrag(ev){
   if(!state.secondaryTfSec) return;
   ev.preventDefault(); ev.stopPropagation();
   const wrap=document.getElementById('splitWrap'); if(!wrap) return;
-  const rect=wrap.getBoundingClientRect(); const startX=ev.clientX; const start=state.splitRatio;
+  const startX=localPoint(ev, wrap).x; const start=state.splitRatio;
   const move=e=>{
-    state.splitRatio=Math.max(0.2, Math.min(0.8, start+(e.clientX-startX)/Math.max(1,rect.width)));
+    state.splitRatio=Math.max(0.2, Math.min(0.8, start+(localPoint(e, wrap).x-startX)/Math.max(1,wrap.clientWidth)));
     syncSplit(); drawChartAll();
   };
   const up=()=>{
@@ -1702,10 +1711,11 @@ function syncPickers(){
 }
 function positionPicker(picker, anchor){
   if(!picker || !anchor) return;
-  const area=document.getElementById('chartArea'); if(!area) return;
-  const ar=area.getBoundingClientRect(); const r=anchor.getBoundingClientRect();
-  picker.style.left = Math.max(8, r.left-ar.left) + 'px';
-  picker.style.top = Math.max(8, r.bottom-ar.top + 6) + 'px';
+  const area=document.getElementById('page'); if(!area) return;
+  const left=Math.max(8, Math.min(Math.max(8, area.clientWidth-picker.offsetWidth-8), anchor.offsetLeft));
+  const top=Math.max(8, Math.min(Math.max(8, area.clientHeight-picker.offsetHeight-8), anchor.offsetTop+anchor.offsetHeight+6));
+  picker.style.left = left + 'px';
+  picker.style.top = top + 'px';
 }
 function onWidgetClick(ev, kind){
   if(suppressWidgetClick){ ev.preventDefault(); ev.stopPropagation(); return; }
@@ -1714,8 +1724,36 @@ function onWidgetClick(ev, kind){
   if(kind==='secTf'){ state.secTfPickerOpen=!state.secTfPickerOpen; state.tfPickerOpen=false; state.paperPickerOpen=false; }
   syncPickers();
 }
+const WIDGET_IDS=['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'];
+function isRotatedLayout(){ return document.documentElement.classList.contains('ml-rotated'); }
+function syncScreenOrientation(){
+  const rotated = window.innerHeight > window.innerWidth;
+  document.documentElement.classList.toggle('ml-rotated', rotated);
+  return rotated;
+}
+/** Локальные координаты указателя внутри элемента с учётом поворота страницы на 90°. */
+function localPoint(ev, el){
+  const r=el.getBoundingClientRect();
+  if(isRotatedLayout()){
+    // .page повёрнут по часовой стрелке и сдвинут на 100dvw:
+    // локальная X = clientY - top, локальная Y = right - clientX.
+    return { x: ev.clientY - r.top, y: r.right - ev.clientX };
+  }
+  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+}
+function clampWidgetsToArea(){
+  // Координаты виджетов считаются от .page, поэтому они могут заходить и на нижний ряд кнопок.
+  const area=document.getElementById('page'); if(!area) return;
+  const maxW=Math.max(0, area.clientWidth), maxH=Math.max(0, area.clientHeight);
+  WIDGET_IDS.forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    const left=Math.min(Math.max(0, maxW-el.offsetWidth), Math.max(0, el.offsetLeft));
+    const top=Math.min(Math.max(0, maxH-el.offsetHeight), Math.max(0, el.offsetTop));
+    el.style.left=left+'px'; el.style.top=top+'px'; el.style.right='auto'; el.style.bottom='auto';
+  });
+}
 function resetMobileView(){
-  ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
+  WIDGET_IDS.forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
     el.style.left=''; el.style.top=''; el.style.right=''; el.style.bottom='';
   });
@@ -1727,53 +1765,55 @@ function resetMobileView(){
   const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='84px'; wCur.style.top='210px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
+  clampWidgetsToArea();
   toggleMenu(false); syncPickers();
 }
 function applySavedWidgetPositions(){
   try{
     const raw=localStorage.getItem(MOBILE_LAYOUT_KEY); if(!raw) return;
     const pos=JSON.parse(raw); if(!pos || typeof pos!=='object') return;
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
+    const area=document.getElementById('page');
+    WIDGET_IDS.forEach(id=>{
       const p=pos[id]; const el=document.getElementById(id);
       if(!p || !el || typeof p.left!=='number' || typeof p.top!=='number') return;
-      el.style.left=Math.max(0,p.left)+'px'; el.style.top=Math.max(0,p.top)+'px'; el.style.right='auto'; el.style.bottom='auto';
+      const maxLeft=area?Math.max(0,area.clientWidth-el.offsetWidth):Math.max(0,p.left);
+      const maxTop=area?Math.max(0,area.clientHeight-el.offsetHeight):Math.max(0,p.top);
+      el.style.left=Math.min(maxLeft,Math.max(0,p.left))+'px';
+      el.style.top=Math.min(maxTop,Math.max(0,p.top))+'px';
+      el.style.right='auto'; el.style.bottom='auto';
     });
   }catch(_){ }
 }
 function persistWidgetPositions(){
   try{
-    const area=document.getElementById('chartArea'); if(!area) return;
-    const ar=area.getBoundingClientRect();
     const pos={};
-    ['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'].forEach(id=>{
+    WIDGET_IDS.forEach(id=>{
       const el=document.getElementById(id); if(!el) return;
-      const r=el.getBoundingClientRect();
-      pos[id]={left:Math.max(0,Math.round(r.left-ar.left)), top:Math.max(0,Math.round(r.top-ar.top))};
+      pos[id]={left:Math.max(0,Math.round(el.offsetLeft)), top:Math.max(0,Math.round(el.offsetTop))};
     });
     localStorage.setItem(MOBILE_LAYOUT_KEY, JSON.stringify(pos));
   }catch(_){ }
 }
 function startWidgetDrag(ev, id){
   if(ev.button!==undefined && ev.button!==0) return;
-  const el=document.getElementById(id); const area=document.getElementById('chartArea');
+  const el=document.getElementById(id); const area=document.getElementById('page');
   if(!el||!area) return;
-  const r=el.getBoundingClientRect(); const ar=area.getBoundingClientRect();
-  widgetDrag={id:(ev.pointerId!==undefined?ev.pointerId:'mouse'), el, area, offsetX:ev.clientX-r.left, offsetY:ev.clientY-r.top, startX:ev.clientX, startY:ev.clientY, moved:false};
+  const pe=localPoint(ev, el), pa=localPoint(ev, area);
+  widgetDrag={id:(ev.pointerId!==undefined?ev.pointerId:'mouse'), el, area, offsetX:pe.x, offsetY:pe.y, startX:pa.x, startY:pa.y, moved:false};
   try{ el.setPointerCapture(ev.pointerId); }catch(_){ }
 }
 function onWidgetDragMove(ev){
   if(!widgetDrag) return;
   const pid=(ev.pointerId!==undefined?ev.pointerId:'mouse');
   if(pid!==widgetDrag.id) return;
-  const dx=ev.clientX-widgetDrag.startX, dy=ev.clientY-widgetDrag.startY;
+  const p=localPoint(ev, widgetDrag.area);
+  const dx=p.x-widgetDrag.startX, dy=p.y-widgetDrag.startY;
   if(!widgetDrag.moved && Math.abs(dx)+Math.abs(dy) < 4) return;
   widgetDrag.moved=true;
-  const ar=widgetDrag.area.getBoundingClientRect();
-  const er=widgetDrag.el.getBoundingClientRect();
-  const maxLeft=Math.max(0, ar.width-er.width);
-  const maxTop=Math.max(0, ar.height-er.height);
-  const left=Math.min(maxLeft, Math.max(0, ev.clientX-ar.left-widgetDrag.offsetX));
-  const top=Math.min(maxTop, Math.max(0, ev.clientY-ar.top-widgetDrag.offsetY));
+  const maxLeft=Math.max(0, widgetDrag.area.clientWidth-widgetDrag.el.offsetWidth);
+  const maxTop=Math.max(0, widgetDrag.area.clientHeight-widgetDrag.el.offsetHeight);
+  const left=Math.min(maxLeft, Math.max(0, p.x-widgetDrag.offsetX));
+  const top=Math.min(maxTop, Math.max(0, p.y-widgetDrag.offsetY));
   widgetDrag.el.style.left=left+'px'; widgetDrag.el.style.top=top+'px'; widgetDrag.el.style.right='auto'; widgetDrag.el.style.bottom='auto';
 }
 function onWidgetDragEnd(ev){
@@ -1809,7 +1849,7 @@ const chartScrub = { active:false, pointerId:-1, lastX:0 };
 function onChartPointerDown(e){
   if(!state.started) return;
   if(e.button != null && e.button !== 0) return;
-  chartScrub.active=true; chartScrub.pointerId=e.pointerId; chartScrub.lastX=e.clientX;
+  chartScrub.active=true; chartScrub.pointerId=e.pointerId; chartScrub.lastX=localPoint(e, e.currentTarget).x;
   try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(err){}
 }
 function onChartPointerMove(e){
@@ -1817,7 +1857,7 @@ function onChartPointerMove(e){
   const canvas=document.getElementById('chart');
   const w = canvas ? Math.max(1, canvas.clientWidth) : 1;
   const pxPerBar = Math.max(1, (w - CHART_SIDE_PADS) / Math.max(1, chartFitCount(w)));
-  const dx = e.clientX - chartScrub.lastX;
+  const dx = localPoint(e, canvas).x - chartScrub.lastX;
   const whole = Math.trunc(dx / pxPerBar);
   if(whole !== 0){
     const delta = -whole; // drag right => назад, drag left => вперёд
@@ -1863,10 +1903,13 @@ function init(){
   indType.dispatchEvent(new Event('change'));
   const sr=document.getElementById('speedRange'); if(sr){ sr.max=String(SPEEDS.length-1); sr.value=String(Math.max(0,SPEEDS.findIndex(x=>x[0]===state.speedMs))); }
   setSpeed(state.speedMs);
+  syncScreenOrientation();
   applySavedWidgetPositions();
-  const redrawAll = ()=>{ drawChartAll(); syncPickers(); };
+  clampWidgetsToArea();
+  const redrawAll = ()=>{ syncScreenOrientation(); clampWidgetsToArea(); drawChartAll(); syncPickers(); };
   window.addEventListener('resize', redrawAll);
-  window.addEventListener('orientationchange', ()=> setTimeout(redrawAll, 60));
+  window.addEventListener('orientationchange', ()=> setTimeout(redrawAll, 80));
+  if(window.visualViewport) window.visualViewport.addEventListener('resize', redrawAll);
   window.addEventListener('pointermove', onWidgetDragMove);
   window.addEventListener('pointerup', onWidgetDragEnd);
   window.addEventListener('pointercancel', onWidgetDragEnd);

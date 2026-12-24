@@ -109,25 +109,48 @@ if (Test-Path $StageRoot) {
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 Copy-ProjectTree -SourceRoot $Root -DestRoot $StageApp
 
-$tar = Get-Command tar.exe -ErrorAction SilentlyContinue
-if (-not $tar) {
-    throw "tar.exe not found. Install Windows 10+ tar or Git for Windows."
+function Convert-ToGitBashPath {
+    param([string] $Path)
+    $full = [System.IO.Path]::GetFullPath($Path)
+    if ($full -match '^([A-Za-z]):(.*)$') {
+        return '/' + $Matches[1].ToLowerInvariant() + ($Matches[2] -replace '\\', '/')
+    }
+    return ($full -replace '\\', '/')
+}
+
+# Системный bsdtar (Windows 10+ tar.exe) падает с access violation на больших архивах
+# (~120 МБ research-файлов), поэтому предпочитаем GNU tar из Git for Windows.
+$gnuTar = @(
+    "${env:ProgramFiles}\Git\usr\bin\tar.exe",
+    "${env:ProgramFiles(x86)}\Git\usr\bin\tar.exe"
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if ($gnuTar) {
+    $env:PATH = (Split-Path -Parent $gnuTar) + [IO.Path]::PathSeparator + $env:PATH
+    $tarExe = $gnuTar
+    $tarStage = Convert-ToGitBashPath $StageRoot
+    $tarOutput = Convert-ToGitBashPath $OutPath
+} else {
+    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+    if (-not $tar) {
+        throw "tar.exe not found. Install Windows 10+ tar or Git for Windows."
+    }
+    $tarExe = $tar.Source
+    $tarStage = $StageRoot
+    $tarOutput = $OutPath
 }
 
 if (Test-Path $OutPath) {
     Remove-Item -LiteralPath $OutPath -Force
 }
 
-Push-Location $StageRoot
 try {
     # Create gzip tarball with Unix path separators
-    & $tar.Source -czf $OutPath "MultiLogicTradePg"
+    & $tarExe -czf $tarOutput -C $tarStage "MultiLogicTradePg"
     if ($LASTEXITCODE -ne 0) {
         throw "tar failed with exit code $LASTEXITCODE"
     }
 }
 finally {
-    Pop-Location
     Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
