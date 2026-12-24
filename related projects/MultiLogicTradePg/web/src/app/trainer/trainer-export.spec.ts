@@ -468,4 +468,169 @@ describe('trainer-export', () => {
       jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
     }
   }, 20000);
+
+  it('battle mode takes balance, PnL and annual widgets from real T-Bank account', async () => {
+    const exportCandles = mkCandles(30, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'ALRS', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, exportCandles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const instrument = { uid: 'alrs-uid-1', figi: 'BBG004730JJ5', ticker: 'ALRS', lot: 10, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    let candles = Array.from({ length: 20 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(100 + i), high: q(101 + i), low: q(99 + i), close: q(100.5 + i), volume: 100,
+    }));
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      win.tbankRequest = async (methodPath: string) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(124500),
+          totalAmountCurrencies: q(84500),
+          dailyYield: q(1250),
+          dailyYieldRelative: q(1.01),
+          positions: [{
+            figi: instrument.figi, instrumentUid: instrument.uid, ticker: 'ALRS',
+            quantity: q(10), averagePositionPrice: q(100), currentPrice: q(112), expectedYield: q(120),
+          }],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(84500) }] };
+        if (methodPath.includes('GetOperations')) return { operations: [{ operationType: 'OPERATION_TYPE_BUY', date: '2026-12-23T10:00:00Z', instrumentUid: instrument.uid }] };
+        if (methodPath.includes('PostOrder')) return { orderId: 'ok' };
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub-token';
+      st.battleAccountId = 'stub-account';
+      st.battleMode = true;
+      st._battleStartedAt = Date.now() - 3600000;
+      await win.loadBattleAccountInfo(true);
+      await win.loadBattleCandles(true);
+
+      expect(win.depositBase()).toBeCloseTo(124500, 1);
+      const gTotal = doc.getElementById('gTotal').textContent.replace(/\u00a0/g, ' ');
+      expect(gTotal).toContain('124 500,00');
+      expect(gTotal).not.toContain('1 000 000');
+      expect(doc.getElementById('gTotalPct').textContent).toContain('+1250.00');
+      expect(doc.getElementById('annualWidget').textContent).toBe('+368.65%');
+      expect(doc.getElementById('curPnlValue').textContent).toContain('+120.00');
+      expect(doc.getElementById('holdWidget').textContent).not.toBe('Удерж.: —');
+      expect(st.position).toBe('long');
+      expect(st.qty).toBe(10);
+
+      // Реальное время: новая свеча T-Bank сразу перерисовывается и становится последней.
+      candles = candles.concat([{
+        time: new Date(Date.UTC(2026, 11, 23, 10, 0) + 20 * 300000).toISOString(),
+        open: q(130), high: q(135), low: q(129), close: q(133.75), volume: 250,
+      }]);
+      await win.loadBattleLatestCandles();
+      expect(win.curPrice()).toBeCloseTo(133.75, 4);
+      expect(st.visibleCount).toBe(win.candles().length);
+      expect(st.playing).toBeFalse();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('battle order falls back between uid and figi and clears broken instrument cache on error', async () => {
+    const exportCandles = mkCandles(30, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SBER', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, exportCandles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const instrument = { uid: '1f99a-bad-uid', figi: 'BBG004730N88', ticker: 'SBER', lot: 10, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    const candles = Array.from({ length: 20 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(300 + i), high: q(301 + i), low: q(299 + i), close: q(300.5 + i), volume: 100,
+    }));
+    let failAll = false;
+    const orderIds: string[] = [];
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      win.tbankRequest = async (methodPath: string, body: any) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(200000), totalAmountCurrencies: q(200000),
+          positions: [],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(200000) }] };
+        if (methodPath.includes('GetOperations')) return { operations: [] };
+        if (methodPath.includes('PostOrder')) {
+          orderIds.push(body.orderId);
+          if (failAll || body.instrumentId === instrument.uid) {
+            throw new Error('Forbidden: сделки по инструменту uid=' + instrument.uid + ' недоступны');
+          }
+          return { orderId: body.orderId, executionState: 'EXECUTION_STATE_COMPLETED' };
+        }
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub-token';
+      st.battleAccountId = 'stub-account';
+      st.battleMode = true;
+      await win.loadBattleAccountInfo(true);
+      await win.loadBattleCandles(true);
+
+      await win.placeBattleOrder('long', 'base');
+      expect(orderIds.length).toBe(2);
+      expect(orderIds[0]).not.toBe(orderIds[1]);
+      expect(st._battleInstrumentIdUsed).toBe(instrument.figi);
+      expect(doc.getElementById('battleStatus').textContent).toContain('Заявка T-Bank отправлена');
+      // Симуляция не должна портить расчёты боевого счёта фейковым депозитом/сделками.
+      expect(st.trades.length).toBe(0);
+      expect(win.depositBase()).toBeCloseTo(200000, 1);
+
+      failAll = true;
+      await win.placeBattleOrder('long', 'base');
+      expect(doc.getElementById('battleStatus').textContent).toContain('Ошибка заявки T-Bank');
+      expect(doc.getElementById('battleStatus').textContent).toContain('тесты');
+      expect(st.battleInstrumentId).toBeNull();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
 });
