@@ -78,7 +78,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
     { label: '3 сек', value: 3000 },
   ];
 
-  commissionPct = 0.03;
+  commissionPct = 0.05;
   executionDelaySec = 30;
   depositPct = 10;
   speedMs = 1000;

@@ -219,7 +219,7 @@ describe('trainer-export', () => {
     expect(html).toContain('const windowSize=Math.min(n, chartFitCount(W))');
     expect(html).not.toContain('const windowSize=140');
     expect(html).toContain("window.addEventListener('resize', redrawAll);");
-    expect(html).toContain("const redrawAll = ()=>{ syncScreenOrientation(); clampWidgetsToArea(); drawChartAll(); syncPickers(); };");
+    expect(html).toContain("const redrawAll = ()=>{ syncScreenOrientation(); syncCompactTradeLayout(); clampWidgetsToArea(); drawChartAll(); syncPickers(); };");
   });
 
   it('plays a sound on both open and close execution', () => {
@@ -398,6 +398,394 @@ describe('trainer-export', () => {
     }
   }, 20000);
 
+  it('steps to previous/next security with wrap-around from the paper widget strips', async () => {
+    const mk = (id: number, name: string) => ({
+      id, name, exchangeName: 'MOEX', defaultTfId: 10,
+      timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+      byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1) + id * 86400000, 300000)) },
+    });
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [mk(1, 'SEC1'), mk(2, 'SEC2'), mk(3, 'SEC3')],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('class="ml-sec-step ml-sec-step-prev" onclick="stepSecurity(event,-1)" title="Предыдущая бумага">◀<');
+    expect(html).toContain('class="ml-sec-step ml-sec-step-next" onclick="stepSecurity(event,1)" title="Следующая бумага">▶<');
+    expect(html).toContain('function stepSecurity(ev, dir){');
+
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const prev = doc.querySelector('.ml-sec-step-prev') as HTMLElement;
+      const next = doc.querySelector('.ml-sec-step-next') as HTMLElement;
+      const body = doc.querySelector('.ml-paper-body') as HTMLElement;
+      const paper = doc.getElementById('widgetPaperValue');
+      expect(paper.textContent).toBe('SEC1');
+      // Полосы слева и справа от содержимого виджета.
+      expect(prev.offsetLeft + prev.offsetWidth).toBeLessThanOrEqual(body.offsetLeft);
+      expect(next.offsetLeft).toBeGreaterThanOrEqual(body.offsetLeft + body.offsetWidth);
+
+      // Влево с первой бумаги → последняя.
+      prev.click();
+      expect(win.eval('state.secId')).toBe(3);
+      expect(paper.textContent).toBe('SEC3');
+      // Вправо с последней → первая.
+      next.click();
+      expect(win.eval('state.secId')).toBe(1);
+      expect(paper.textContent).toBe('SEC1');
+      // Вправо → вторая, влево → первая.
+      next.click();
+      expect(win.eval('state.secId')).toBe(2);
+      expect(paper.textContent).toBe('SEC2');
+      prev.click();
+      expect(win.eval('state.secId')).toBe(1);
+      expect(doc.getElementById('paperPicker').classList.contains('open')).toBeFalse();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('puts min leverage near the center at the bottom and max leverage on top in side strips', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const doc = iframe.contentWindow!.document;
+      const labels = (id: string) =>
+        Array.from(doc.querySelectorAll('#' + id + ' .ml-lev')).map(b => (b.textContent || '').trim());
+      // Снизу: продажа слева (минимум у центра), покупка справа (минимум у центра).
+      expect(labels('sellLev')).toEqual(['8x', '4x', '2x', '1x', '0.1x']);
+      expect(labels('buyLev')).toEqual(['0.1x', '1x', '2x', '4x', '8x']);
+      // Сбоку: максимум сверху, минимум снизу.
+      expect(labels('sellStripBtns')).toEqual(['8x', '4x', '2x', '1x', '0.1x']);
+      expect(labels('buyStripBtns')).toEqual(['8x', '4x', '2x', '1x', '0.1x']);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('polls battle price every 5 seconds and refreshes finance widgets without touching candles', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('BATTLE_PRICE_POLL_MS = 5000');
+    expect(html).toContain('MarketDataService/GetLastPrices');
+    expect(html).toContain('renderFinanceWidgets();');
+
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const st = win.eval('state');
+      st.battleMode = true;
+      st.battleLastPrice = null;
+      st.position = 'long';
+      st.entryPrice = 100;
+      st.qty = 1;
+      st.entryCommission = 0;
+      // В боевом режиме финансовые виджеты берут данные реального счёта T-Bank.
+      st.battleAccountInfo = {
+        accountId: 'acc-1', fetchedAt: Date.now(),
+        initialBalance: 1000000, totalPortfolio: 1000050.45, cashRub: 1000000,
+        positions: [{
+          figi: 'FIGI1', instrumentUid: 'uid-1', ticker: 'SEC1',
+          quantity: { units: 1, nano: 0 },
+          averagePositionPrice: { units: 100, nano: 0 },
+          currentPrice: { units: 150, nano: 500000000 },
+          expectedYield: { units: 50, nano: 450000000 },
+        }],
+        operations: [],
+      };
+      const candlesBefore = JSON.stringify(win.candles());
+      let chartDraws = 0;
+      win.drawChartAll = () => { chartDraws++; };
+      win.resolveBattleInstrumentId = async () => 'uid-1';
+      let requestedMethod = '';
+      win.tbankRequest = async (methodPath: string) => {
+        requestedMethod = methodPath;
+        return { lastPrices: [{ instrumentId: 'uid-1', price: { units: 150, nano: 500000000 } }] };
+      };
+
+      const price = await win.loadBattleLastPrice();
+      expect(requestedMethod).toContain('GetLastPrices');
+      expect(price).toBeCloseTo(150.5, 6);
+      expect(win.curPrice()).toBeCloseTo(150.5, 6);
+      win.renderFinanceWidgets();
+
+      expect((doc.getElementById('curPnlValue') as HTMLElement).textContent).toBe('+50.45');
+      expect((doc.getElementById('gTotal') as HTMLElement).textContent!.replace(/\u00a0/g, ' ')).toContain('1 000 050,45');
+      expect((doc.getElementById('gTotalPct') as HTMLElement).textContent).toContain('% годовых');
+      expect(JSON.stringify(win.candles())).toBe(candlesBefore);
+      expect(chartDraws).toBe(0);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('shows a pending icon during a battle order and restores buttons when the order is rejected', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const st = win.eval('state');
+      st.battleMode = true;
+      st.battleAccountId = 'acc-1';
+      st._battleInstrumentCandidates = [{ uid: 'uid-1', figi: 'FIGI1', lot: 1, apiTradeAvailableFlag: true }];
+      win.resolveBattleInstrumentId = async () => 'uid-1';
+      let rejectPost: ((e: Error) => void) | null = null;
+      win.tbankRequest = (method: string) => {
+        if (method.indexOf('PostOrder') >= 0) {
+          // Ветка перебирает uid/figi: первый вызов держим в полёте, чтобы увидеть ⏳,
+          // последующие отклоняем сразу.
+          if (!rejectPost) return new Promise((_resolve, reject) => { rejectPost = reject; });
+          return Promise.reject(new Error('Заявка отклонена биржой'));
+        }
+        return Promise.resolve({ totalAmountPortfolio: { units: 100000, nano: 0 }, totalAmountCurrencies: { units: 100000, nano: 0 } });
+      };
+      win.render();
+
+      const buyBtn = doc.querySelector('#buyLev .ml-lev') as HTMLElement;
+      expect(buyBtn.textContent).toBe('0.1x');
+      expect(buyBtn.getAttribute('onclick')).toBe('buy(0.1)');
+      buyBtn.click();
+      // Даём асинхронной цепочке (инструмент → баланс → PostOrder) дойти до отправки заявки.
+      await new Promise(r => setTimeout(r, 0));
+      expect(st.battleBusy).toBeTrue();
+      expect(rejectPost).toBeTruthy();
+      expect(buyBtn.textContent).toBe('⏳');
+      expect(buyBtn.classList.contains('ml-lev-busy')).toBeTrue();
+      expect(buyBtn.getAttribute('onclick')).toBe('buy(0.1)');
+
+      rejectPost!(new Error('Заявка отклонена биржой'));
+      await new Promise(r => setTimeout(r, 10));
+      expect(st.battleBusy).toBeFalse();
+      expect(st.position).toBe('flat');
+      expect(buyBtn.textContent).toBe('0.1x');
+      expect(buyBtn.classList.contains('ml-lev-busy')).toBeFalse();
+      expect(buyBtn.getAttribute('onclick')).toBe('buy(0.1)');
+      expect((doc.getElementById('battleStatus') as HTMLElement).textContent).toContain('отклонена');
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('hides the bottom trade row on small screens by viewport size and gives the space to the chart', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('html.ml-compact-trade .ml-bottom{display:none !important}');
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '390px';
+    iframe.style.height = '844px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeTrue();
+      expect((doc.getElementById('sellLev') as HTMLElement).offsetHeight).toBe(0);
+      expect((doc.getElementById('chartRow') as HTMLElement).offsetHeight).toBeGreaterThan(300);
+      // Блок «Старт» и ползунок скорости остаются на месте.
+      expect((doc.getElementById('speedBar') as HTMLElement).offsetHeight).toBeGreaterThan(0);
+      // Боковые полосы покупки/продажи остаются доступными.
+      expect((doc.getElementById('buyStripBtns') as HTMLElement).offsetHeight).toBeGreaterThan(0);
+
+      // Даже самый большой телефон считается небольшим экраном.
+      for (const [pw, ph] of [[440, 956], [956, 440], [600, 1000]]) {
+        iframe.style.width = pw + 'px';
+        iframe.style.height = ph + 'px';
+        win.syncCompactTradeLayout();
+        expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeTrue();
+        expect((doc.getElementById('sellLev') as HTMLElement).offsetHeight).toBe(0);
+      }
+      // Планшет (768x1024 и крупнее) уже показывает нижний ряд кнопок.
+      iframe.style.width = '1024px';
+      iframe.style.height = '768px';
+      win.syncCompactTradeLayout();
+      win.drawChartAll();
+      expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeFalse();
+      expect((doc.getElementById('sellLev') as HTMLElement).offsetHeight).toBeGreaterThan(0);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('keeps trade button nodes stable across renders and responds immediately to open/close clicks', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-24T12:00:00.000Z',
+      defaultSecurityId: 1,
+      defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 30, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const st = win.eval('state');
+      st.delaySec = 30;
+
+      const buyBtn = doc.querySelector('#buyLev .ml-lev') as HTMLElement;
+      const sellBtn = doc.querySelector('#sellLev .ml-lev:last-child') as HTMLElement;
+      const stripBuyBtn = doc.querySelector('#buyStripBtns .ml-lev') as HTMLElement;
+      expect(buyBtn).toBeTruthy();
+      expect(sellBtn).toBeTruthy();
+      expect(stripBuyBtn).toBeTruthy();
+
+      // Клик до «Старт» сам запускает воспроизведение и ставит заявку.
+      buyBtn.click();
+      expect(st.started).toBeTrue();
+      expect(st.pending).toBeTruthy();
+      expect(st.pending.side).toBe('long');
+
+      // Повторные render() (тик, опрос цены) не пересоздают кнопки — клик не теряется.
+      for (let i = 0; i < 6; i++) win.render();
+      expect(doc.querySelector('#buyLev .ml-lev')).toBe(buyBtn);
+      expect(doc.querySelector('#sellLev .ml-lev:last-child')).toBe(sellBtn);
+      expect(doc.querySelector('#buyStripBtns .ml-lev')).toBe(stripBuyBtn);
+
+      // Пока отложенная заявка не исполнена, новый клик заменяет её, а не игнорируется.
+      sellBtn.click();
+      expect(st.pending.side).toBe('short');
+      st.pending.executeAtMs = 0;
+      win.maybeExecutePending();
+      expect(st.position).toBe('short');
+
+      // При открытой позиции клик по любой кнопке закрывает её сразу, без задержки.
+      win.render();
+      expect(doc.querySelector('#sellLev .ml-lev:last-child')).toBe(sellBtn);
+      expect(sellBtn.getAttribute('onclick')).toBe('closeAllPositions()');
+      sellBtn.click();
+      expect(st.position).toBe('flat');
+      expect(st.pending).toBeNull();
+      expect(st.trades.length).toBe(1);
+
+      // Открыть и закрыть на паузе (когда тики не идут) тоже работает сразу.
+      sellBtn.click();
+      st.pending.executeAtMs = 0;
+      win.maybeExecutePending();
+      expect(st.position).toBe('short');
+      st.playing = false;
+      win.render();
+      sellBtn.click();
+      expect(st.position).toBe('flat');
+      expect(st.trades.length).toBe(2);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
   it('keeps the bottom button row compact and lets widgets drag onto it', async () => {
     const data: TrainerExportData = {
       version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
@@ -428,6 +816,9 @@ describe('trainer-export', () => {
       });
       const win = iframe.contentWindow as any;
       const doc = win.document;
+      // На экране 400x800 нижний ряд скрыт компактным режимом; здесь проверяем именно
+      // компактный ряд кнопок при отключённом авто-скрытии (compact проверяется отдельным тестом).
+      doc.documentElement.classList.remove('ml-compact-trade');
       const page = doc.getElementById('page');
       const bottom = doc.querySelector('.ml-bottom') as HTMLElement;
       const lev = doc.querySelector('.ml-bottom .ml-lev') as HTMLElement;
@@ -468,4 +859,380 @@ describe('trainer-export', () => {
       jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
     }
   }, 20000);
+
+  it('battle mode takes balance, PnL and annual widgets from real T-Bank account', async () => {
+    const exportCandles = mkCandles(30, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'ALRS', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, exportCandles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const instrument = { uid: 'alrs-uid-1', figi: 'BBG004730JJ5', ticker: 'ALRS', lot: 10, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    let candles = Array.from({ length: 20 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(100 + i), high: q(101 + i), low: q(99 + i), close: q(100.5 + i), volume: 100,
+    }));
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      win.tbankRequest = async (methodPath: string) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(124500),
+          totalAmountCurrencies: q(84500),
+          dailyYield: q(1250),
+          dailyYieldRelative: q(1.01),
+          positions: [{
+            figi: instrument.figi, instrumentUid: instrument.uid, ticker: 'ALRS',
+            quantity: q(10), averagePositionPrice: q(100), currentPrice: q(112), expectedYield: q(120),
+          }],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(84500) }] };
+        if (methodPath.includes('GetOperations')) return { operations: [{ operationType: 'OPERATION_TYPE_BUY', date: '2026-12-23T10:00:00Z', instrumentUid: instrument.uid }] };
+        if (methodPath.includes('PostOrder')) return { orderId: 'ok' };
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub-token';
+      st.battleAccountId = 'stub-account';
+      st.battleMode = true;
+      st._battleStartedAt = Date.now() - 3600000;
+      await win.loadBattleAccountInfo(true);
+      await win.loadBattleCandles(true);
+
+      expect(win.depositBase()).toBeCloseTo(124500, 1);
+      const gTotal = doc.getElementById('gTotal').textContent.replace(/\u00a0/g, ' ');
+      expect(gTotal).toContain('124 500,00');
+      expect(gTotal).not.toContain('1 000 000');
+      expect(doc.getElementById('gTotalPct').textContent).toContain('+1250.00');
+      expect(doc.getElementById('annualWidget').textContent).toBe('+368.65%');
+      expect(doc.getElementById('curPnlValue').textContent).toContain('+120.00');
+      expect(doc.getElementById('holdWidget').textContent).not.toBe('Удерж.: —');
+      expect(st.position).toBe('long');
+      expect(st.qty).toBe(10);
+
+      // Реальное время: новая свеча T-Bank сразу перерисовывается и становится последней.
+      candles = candles.concat([{
+        time: new Date(Date.UTC(2026, 11, 23, 10, 0) + 20 * 300000).toISOString(),
+        open: q(130), high: q(135), low: q(129), close: q(133.75), volume: 250,
+      }]);
+      await win.loadBattleLatestCandles();
+      expect(win.curPrice()).toBeCloseTo(133.75, 4);
+      expect(st.visibleCount).toBe(win.candles().length);
+      expect(st.playing).toBeFalse();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('battle order falls back between uid and figi and clears broken instrument cache on error', async () => {
+    const exportCandles = mkCandles(30, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-23T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SBER', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, exportCandles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const instrument = { uid: '1f99a-bad-uid', figi: 'BBG004730N88', ticker: 'SBER', lot: 10, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    const candles = Array.from({ length: 20 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(300 + i), high: q(301 + i), low: q(299 + i), close: q(300.5 + i), volume: 100,
+    }));
+    let failAll = false;
+    const orderIds: string[] = [];
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      win.tbankRequest = async (methodPath: string, body: any) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(200000), totalAmountCurrencies: q(200000),
+          positions: [],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(200000) }] };
+        if (methodPath.includes('GetOperations')) return { operations: [] };
+        if (methodPath.includes('PostOrder')) {
+          orderIds.push(body.orderId);
+          if (failAll || body.instrumentId === instrument.uid) {
+            throw new Error('Forbidden: сделки по инструменту uid=' + instrument.uid + ' недоступны');
+          }
+          return { orderId: body.orderId, executionState: 'EXECUTION_STATE_COMPLETED' };
+        }
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub-token';
+      st.battleAccountId = 'stub-account';
+      st.battleMode = true;
+      await win.loadBattleAccountInfo(true);
+      await win.loadBattleCandles(true);
+
+      await win.placeBattleOrder('long', 'base');
+      expect(orderIds.length).toBe(2);
+      expect(orderIds[0]).not.toBe(orderIds[1]);
+      expect(st._battleInstrumentIdUsed).toBe(instrument.figi);
+      expect(doc.getElementById('battleStatus').textContent).toContain('Заявка T-Bank отправлена');
+      // Симуляция не должна портить расчёты боевого счёта фейковым депозитом/сделками.
+      expect(st.trades.length).toBe(0);
+      expect(win.depositBase()).toBeCloseTo(200000, 1);
+
+      failAll = true;
+      await win.placeBattleOrder('long', 'base');
+      expect(doc.getElementById('battleStatus').textContent).toContain('Ошибка заявки T-Bank');
+      expect(doc.getElementById('battleStatus').textContent).toContain('тесты');
+      expect(st.battleInstrumentId).toBeNull();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('scrubs chart by dragging candles before Start is pressed', async () => {
+    const candles = mkCandles(60, Date.UTC(2026, 0, 1), 300000);
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-25T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, candles) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '1200px'; iframe.style.height = '800px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const st = win.eval('state');
+      expect(st.started).toBeFalse();
+      expect(st.playing).toBeFalse();
+      const initial = st.visibleCount;
+      expect(initial).toBeGreaterThan(0);
+      expect(initial).toBeLessThan(candles.length);
+
+      const canvas = doc.getElementById('chart') as HTMLCanvasElement;
+      const r = canvas.getBoundingClientRect();
+      const pxPerBar = (canvas.clientWidth - 74) / win.chartFitCount(canvas.clientWidth);
+      const x = r.left + canvas.clientWidth / 2;
+      const y = r.top + canvas.clientHeight / 2;
+      const fire = (type: string, cx: number) => canvas.dispatchEvent(new win.PointerEvent(type, {
+        bubbles: true, pointerId: 1, button: 0, clientX: cx, clientY: y,
+      }));
+
+      // Перетаскивание влево перематывает вперёд по свечам уже до нажатия «Старт».
+      const left = x - Math.ceil(pxPerBar * 3);
+      fire('pointerdown', x);
+      fire('pointermove', left);
+      fire('pointerup', left);
+      expect(st.visibleCount).toBe(initial + 3);
+      expect(st.started).toBeFalse();
+      expect(st.playing).toBeFalse();
+
+      // Перетаскивание вправо перематывает назад.
+      const right = left + Math.ceil(pxPerBar * 2);
+      fire('pointerdown', left);
+      fire('pointermove', right);
+      fire('pointerup', right);
+      expect(st.visibleCount).toBe(initial + 1);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('equalizes buy/sell sound loudness and fades non-working buttons when a position is open', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-25T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    expect(html).toContain('.ml-lev-blocked{opacity:.035!important');
+    expect(html).toContain('.ml-lev-close.ml-lev-sell,.ml-lev-close.ml-lev-buy{background:#ffc9d6');
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '1024px'; iframe.style.height = '768px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      const st = win.eval('state');
+
+      // Громкость продажи (520 Гц) и закрытия (660 Гц) компенсируется
+      // относительно покупки (880 Гц), чтобы звучали примерно одинаково.
+      const peaks: number[] = [];
+      win.AudioContext = class {
+        currentTime = 0;
+        destination = {};
+        createOscillator() { return { type: '', frequency: { value: 0 }, connect() {}, start() {}, stop() {}, onended: null }; }
+        createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime(v: number) { peaks.push(v); } }, connect() {} }; }
+        close() {}
+      };
+      win.playTradeSound('buy');
+      win.playTradeSound('sell');
+      win.playTradeSound('close');
+      expect(peaks[0]).toBeCloseTo(0.07, 4);
+      expect(peaks[2]).toBeGreaterThan(peaks[0]);
+      expect(peaks[4]).toBeGreaterThan(peaks[0]);
+      expect(peaks[4]).toBeLessThan(peaks[2]);
+
+      st.position = 'long'; st.entryPrice = 100; st.entryIdx = 0; st.qty = 1;
+      win.render();
+      const buy = doc.querySelector('#buyLev .ml-lev') as HTMLButtonElement;
+      const sell = doc.querySelector('#sellLev .ml-lev') as HTMLButtonElement;
+      // При лонге кнопки покупки закрывают позицию и остаются оранжевыми,
+      // а неработающие кнопки продажи становятся очень бледными.
+      expect(buy.classList.contains('ml-lev-close')).toBeTrue();
+      expect(buy.classList.contains('ml-lev-blocked')).toBeFalse();
+      expect(sell.disabled).toBeTrue();
+      expect(sell.classList.contains('ml-lev-blocked')).toBeTrue();
+      expect(win.getComputedStyle(sell).opacity).toBe('0.035');
+
+      st.position = 'short';
+      win.render();
+      expect(sell.classList.contains('ml-lev-close')).toBeTrue();
+      expect(buy.classList.contains('ml-lev-blocked')).toBeTrue();
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('hides the bottom row on a phone when the browser inflates its viewport', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-25T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.03, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '1200px'; iframe.style.height = '900px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      // Браузер телефона в «версии для ПК» даёт большой layout viewport (980x1400),
+      // но физический экран телефона — 412x915, без мыши (pointer: coarse).
+      const setDevice = (sw: number, sh: number, coarse: boolean) => {
+        Object.defineProperty(win, 'screen', { configurable: true, value: { width: sw, height: sh } });
+        win.matchMedia = (q: string) => ({
+          matches: q === '(pointer: coarse)' ? coarse : q === '(pointer: fine)' ? !coarse : false,
+          addEventListener() {}, removeEventListener() {},
+        });
+      };
+      setDevice(412, 915, true);
+      win.syncCompactTradeLayout();
+      expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeTrue();
+      expect((doc.getElementById('sellLev') as HTMLElement).offsetHeight).toBe(0);
+      expect((doc.getElementById('speedBar') as HTMLElement).offsetHeight).toBeGreaterThan(0);
+
+      // Планшет 768x1024 с сенсорным экраном — нижний ряд показываем.
+      setDevice(768, 1024, true);
+      win.syncCompactTradeLayout();
+      expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeFalse();
+      expect((doc.getElementById('sellLev') as HTMLElement).offsetHeight).toBeGreaterThan(0);
+    } finally {
+      iframe.remove();
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = prevTimeout;
+    }
+  }, 20000);
+
+  it('defaults commission to 0.05% when export data has no commission', async () => {
+    const data: TrainerExportData = {
+      version: 3, exportedAt: '2026-12-25T12:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0, executionDelaySec: 0, speedMs: 1000 },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, mkCandles(30, Date.UTC(2026, 0, 1), 300000)) },
+      }],
+    };
+    const html = buildTrainerExportHtml(data);
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      expect(win.eval('state.commissionPct')).toBe(0.05);
+      expect(win.commission(100, 10)).toBeCloseTo(0.5, 6);
+    } finally {
+      iframe.remove();
+    }
+  });
 });
