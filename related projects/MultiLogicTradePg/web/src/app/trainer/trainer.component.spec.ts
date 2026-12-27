@@ -151,7 +151,20 @@ describe('TrainerComponent (export-only)', () => {
     const downloadedHtml = await capturedBlob!.text();
     expect(downloadedHtml).toContain('Сбербанк');
     expect(downloadedHtml).toContain('const DATA = ');
+    expect(downloadedHtml).toContain('"signalTpAuto":true');
+    expect(downloadedHtml).toContain('"signalSlAuto":true');
     expect(downloadedHtml.length).toBeGreaterThan(1000);
+  });
+
+  it('keeps the export button above the securities picker and omits redundant auto TP/SL checkboxes', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Авто TP');
+    expect(el.textContent).not.toContain('Авто SL');
+    const exportBtn = el.querySelector('.action-card .btn-primary')!;
+    const picker = el.querySelector('.picker-card')!;
+    expect(exportBtn).toBeTruthy();
+    expect(picker).toBeTruthy();
+    expect(exportBtn.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('requires at least one selected security to export', async () => {

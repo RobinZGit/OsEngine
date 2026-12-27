@@ -84,8 +84,6 @@ export class TrainerComponent implements OnInit, OnDestroy {
   speedMs = 1000;
   signalTpPct = 3;
   signalSlPct = 1;
-  signalTpAuto = true;
-  signalSlAuto = true;
 
   exporting = false;
   exportStatus = '';
@@ -471,8 +469,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
           speedMs: Number(this.speedMs) || 1000,
           signalTpPct: Number(this.signalTpPct) || 0,
           signalSlPct: Number(this.signalSlPct) || 0,
-          signalTpAuto: !!this.signalTpAuto,
-          signalSlAuto: !!this.signalSlAuto,
+          signalTpAuto: true,
+          signalSlAuto: true,
           depositFraction,
         },
         buildInfo,

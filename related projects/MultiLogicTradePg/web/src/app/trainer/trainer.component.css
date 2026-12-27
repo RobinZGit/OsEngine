@@ -5,20 +5,20 @@
 .export-page {
   max-width: 1380px;
   margin: 0 auto;
-  padding: 18px 20px 40px;
+  padding: 14px 20px 32px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .page-head h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 800;
 }
 
 .page-sub {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: #526071;
   font-size: 13px;
 }
@@ -27,7 +27,7 @@
   background: #fff;
   border: 1px solid #d7dfe9;
   border-radius: 12px;
-  padding: 16px 18px;
+  padding: 12px 16px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
@@ -39,10 +39,10 @@
 }
 
 .settings-grid {
-  margin-top: 12px;
+  margin-top: 10px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px 10px;
   align-items: end;
 }
 
@@ -70,23 +70,6 @@
   font: inherit;
   font-size: 13px;
   background: #fff;
-}
-
-.check-field {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #334155;
-  cursor: pointer;
-}
-
-.check-field input {
-  width: 16px;
-  height: 16px;
-  accent-color: #2563eb;
 }
 
 .picker-toolbar {

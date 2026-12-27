@@ -45,15 +45,27 @@
         <span>SL, %</span>
         <input type="number" step="0.1" min="0" [(ngModel)]="signalSlPct" />
       </label>
-      <label class="check-field">
-        <input type="checkbox" [(ngModel)]="signalTpAuto" />
-        <span>Авто TP</span>
-      </label>
-      <label class="check-field">
-        <input type="checkbox" [(ngModel)]="signalSlAuto" />
-        <span>Авто SL</span>
-      </label>
     </div>
+  </section>
+
+  <section class="card action-card">
+    @if (exporting) {
+      <div class="action-row">
+        <div class="export-progress">
+          <div class="export-progress-text">{{ exportStatus || 'Экспорт…' }} · {{ exportProgress }}%</div>
+          <div class="progress-track"><div class="progress-fill" [style.width.%]="exportProgress"></div></div>
+        </div>
+        <button type="button" class="btn btn-danger" (click)="cancelExport()">Отменить</button>
+      </div>
+    } @else {
+      <div class="action-row">
+        <button type="button" class="btn btn-primary" (click)="exportTrainerHtml()" [disabled]="selectedCount === 0 || securitiesLoading">Скачать HTML</button>
+        <button type="button" class="btn btn-secondary" (click)="downloadTrainerApk()" [disabled]="apkDownloading">{{ apkDownloading ? 'Загрузка APK…' : 'Скачать APK для Android' }}</button>
+        <span class="action-hint">HTML — автономный файл тренажёра, открывается в браузере; APK — оболочка Android, чтобы экран не засыпал.</span>
+      </div>
+    }
+    @if (exportStatus && !exporting) { <div class="status-ok">{{ exportStatus }}</div> }
+    @if (loadingError) { <div class="status-error">{{ loadingError }}</div> }
   </section>
 
   <section class="card picker-card">
@@ -99,25 +111,5 @@
       @if (securitiesLoading) { <div class="empty-note">Загрузка бумаг…</div> }
       @if (!securitiesLoading && groups.length === 0) { <div class="empty-note">Нет доступных бумаг</div> }
     </div>
-  </section>
-
-  <section class="card action-card">
-    @if (exporting) {
-      <div class="action-row">
-        <div class="export-progress">
-          <div class="export-progress-text">{{ exportStatus || 'Экспорт…' }} · {{ exportProgress }}%</div>
-          <div class="progress-track"><div class="progress-fill" [style.width.%]="exportProgress"></div></div>
-        </div>
-        <button type="button" class="btn btn-danger" (click)="cancelExport()">Отменить</button>
-      </div>
-    } @else {
-      <div class="action-row">
-        <button type="button" class="btn btn-primary" (click)="exportTrainerHtml()" [disabled]="selectedCount === 0 || securitiesLoading">Скачать HTML</button>
-        <button type="button" class="btn btn-secondary" (click)="downloadTrainerApk()" [disabled]="apkDownloading">{{ apkDownloading ? 'Загрузка APK…' : 'Скачать APK для Android' }}</button>
-        <span class="action-hint">HTML — автономный файл тренажёра, открывается в браузере; APK — оболочка Android, чтобы экран не засыпал.</span>
-      </div>
-    }
-    @if (exportStatus && !exporting) { <div class="status-ok">{{ exportStatus }}</div> }
-    @if (loadingError) { <div class="status-error">{{ loadingError }}</div> }
   </section>
 </div>
