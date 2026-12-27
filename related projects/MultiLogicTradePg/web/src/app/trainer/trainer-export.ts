@@ -210,32 +210,32 @@ html.ml-compact-trade .ml-bottom{display:none !important}
 .ind-wrap.open{display:block}
 .ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
 @media (max-width:1100px){.ml-bottom{grid-template-columns:1fr 1fr;min-height:auto}.ml-trade-zone-sell{grid-column:1}.ml-trade-zone-buy{grid-column:2}}
-@media (max-width:700px){html:not(.ml-rotated) .ml-widget-value{font-size:16px}html:not(.ml-rotated) .ml-speedbar{flex-wrap:wrap}html:not(.ml-rotated) .ml-timebar-info{margin-left:0}html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}html:not(.ml-rotated) .ml-trade-watermark{font-size:12px}}
+@media (max-width:700px){html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget-value{font-size:16px}html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-speedbar{flex-wrap:wrap}html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-timebar-info{margin-left:0}html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-lev{min-height:24px;font-size:11px}html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-trade-watermark{font-size:12px}}
 @media (orientation:portrait){
   /* Запасной портретный вид на случай, если JS не включил поворот.
      При активном повороте страницы эти переопределения (и фиксация виджетов) не действуют. */
-  html:not(.ml-rotated) .ml-chart-row{gap:4px}
-  html:not(.ml-rotated) .ml-side-strip{flex:0 0 56px;padding:5px 3px}
-  html:not(.ml-rotated) .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
-  html:not(.ml-rotated) .ml-strip-btns{gap:5px;padding-top:18px}
-  html:not(.ml-rotated) .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
-  html:not(.ml-rotated) .ml-bottom{gap:4px;padding:3px 4px;min-height:auto}
-  html:not(.ml-rotated) .ml-trade-zone{min-height:38px;padding:3px;border-width:1px}
-  html:not(.ml-rotated) .ml-trade-zone .ml-side{gap:3px;padding:3px}
-  html:not(.ml-rotated) .ml-lev{min-height:24px;font-size:11px}
-  html:not(.ml-rotated) .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
-  html:not(.ml-rotated) #widgetTotal,html:not(.ml-rotated) #widgetAnnual,html:not(.ml-rotated) #widgetCurrent{left:62px !important}
-  html:not(.ml-rotated) #widgetPaper,html:not(.ml-rotated) #widgetTf,html:not(.ml-rotated) #widgetSecTf{right:62px !important}
-  html:not(.ml-rotated) #widgetTotal,html:not(.ml-rotated) #widgetPaper{top:40px !important}
-  html:not(.ml-rotated) #widgetAnnual,html:not(.ml-rotated) #widgetTf{top:88px !important}
-  html:not(.ml-rotated) #widgetCurrent,html:not(.ml-rotated) #widgetSecTf{top:136px !important}
-  html:not(.ml-rotated) .ml-paper-body{padding:2px 3px}
-  html:not(.ml-rotated) .ml-sec-step{width:20px;flex-basis:20px;font-size:10px}
-  html:not(.ml-rotated) .ml-widget-label{font-size:8px}
-  html:not(.ml-rotated) .ml-widget-value{font-size:12px}
-  html:not(.ml-rotated) .ml-widget-sub{font-size:9px;max-width:none !important;white-space:normal}
-  html:not(.ml-rotated) .ml-menu-toggle{top:6px;left:62px;right:auto;width:30px;height:30px;font-size:18px}
-  html:not(.ml-rotated) .ml-menu{top:40px;left:62px;right:auto;width:calc(100% - 124px)}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-chart-row{gap:4px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-side-strip{flex:0 0 56px;padding:5px 3px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-side-strip .ml-zone-label{font-size:9px;top:4px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-strip-btns{gap:5px;padding-top:18px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-strip-btns .ml-lev{font-size:12px;border-radius:8px;padding:0 1px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-bottom{gap:4px;padding:3px 4px;min-height:auto}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-trade-zone{min-height:38px;padding:3px;border-width:1px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-trade-zone .ml-side{gap:3px;padding:3px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-lev{min-height:24px;font-size:11px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 64px) !important;min-width:0 !important;max-width:none !important;padding:3px 5px;border-radius:7px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTotal,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetAnnual,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetCurrent{left:62px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetPaper,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTf,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetSecTf{right:62px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTotal,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetPaper{top:40px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetAnnual,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTf{top:88px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetCurrent,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetSecTf{top:136px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-paper-body{padding:2px 3px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-sec-step{width:20px;flex-basis:20px;font-size:10px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget-label{font-size:8px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget-value{font-size:12px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget-sub{font-size:9px;max-width:none !important;white-space:normal}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-menu-toggle{top:6px;left:62px;right:auto;width:30px;height:30px;font-size:18px}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-menu{top:40px;left:62px;right:auto;width:calc(100% - 124px)}
 }
 .ind-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #f1f5f9}
 .ind-bar select,.ind-bar input{height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:0 6px;font-size:12px}
@@ -263,14 +263,21 @@ html.ml-compact-trade .ml-bottom{display:none !important}
 .ml-split-wrap.on .ml-split-divider,.ml-split-wrap.on #paneSecondary{display:block}
 .ml-split-label{position:absolute;left:0;right:0;top:0;z-index:2;font-size:11px;font-weight:800;color:#334155;padding:2px 6px;background:rgba(255,255,255,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ml-split-label.secondary{color:#0f766e}
-/* Режим экрана: если высота больше ширины, поворачиваем всю страницу на 90°,
-   чтобы график и кнопки всегда выстраивались вдоль длинной стороны. */
+/* Режим экрана: на мобильных/небольших экранах при высоте больше ширины
+   поворачиваем всю страницу на 90°, чтобы график и кнопки выстраивались
+   вдоль длинной стороны. На больших не-мобильных мониторах (короткая сторона
+   >= 1000 px) разрешаем портретный вид без поворота: боковые полосы
+   покупки/продажи скрыты, график занимает всю ширину, нижняя панель видна. */
 html.ml-rotated,html.ml-rotated body{width:100dvh;height:100dvw;overflow:hidden}
 html.ml-rotated .page{position:fixed;left:0;top:0;width:100dvh;height:100dvw;transform:translateX(100dvw) rotate(90deg);transform-origin:0 0}
 html.ml-rotated .chart-wrap{height:0;min-height:0}
 html.ml-rotated .ml-menu{width:min(360px,calc(100dvh - 24px));max-height:calc(100dvw - 80px)}
+html.ml-desktop-portrait,html.ml-desktop-portrait body{width:100%;height:100dvh;overflow:hidden}
+html.ml-desktop-portrait .ml-side-strip{display:none !important}
+html.ml-desktop-portrait .ml-chart-row{gap:0}
+html.ml-desktop-portrait .ml-bottom{display:grid !important}
 </style>
-<script>if(window.innerHeight>window.innerWidth)document.documentElement.classList.add('ml-rotated');(function(){var w=window.innerWidth||0,h=window.innerHeight||0;var small=Math.min(w,h)<760||Math.max(w,h)<1000;var m=window.matchMedia,fine=m&&m('(pointer: fine)').matches,coarse=m&&m('(pointer: coarse)').matches;var sw=window.screen?window.screen.width:w,sh=window.screen?window.screen.height:h;var mobile=/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent||'');if(small||((!fine&&(coarse||navigator.maxTouchPoints>0)||mobile)&&Math.min(sw,sh)<768))document.documentElement.classList.add('ml-compact-trade')})();</script>
+<script>(function(){var w=window.innerWidth||0,h=window.innerHeight||0;var small=Math.min(w,h)<760||Math.max(w,h)<1000;var m=window.matchMedia,fine=m&&m('(pointer: fine)').matches,coarse=m&&m('(pointer: coarse)').matches;var sw=window.screen?window.screen.width:w,sh=window.screen?window.screen.height:h;var mobile=/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent||'');var compact=small||((!fine&&(coarse||navigator.maxTouchPoints>0)||mobile)&&Math.min(sw,sh)<768);var desktopPortrait=h>w&&!compact&&Math.min(w,h)>=1000;if(h>w&&!desktopPortrait)document.documentElement.classList.add('ml-rotated');if(desktopPortrait)document.documentElement.classList.add('ml-desktop-portrait');if(compact)document.documentElement.classList.add('ml-compact-trade')})();</script>
 </head>
 <body>
 <div class="page" id="page">
@@ -317,6 +324,7 @@ html.ml-rotated .ml-menu{width:min(360px,calc(100dvh - 24px));max-height:calc(10
     <div class="ml-menu" id="mlMenu">
       <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
       <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
+      <div class="ml-menu-note" style="margin-top:4px">Масштаб графика: колесо мыши или щипок двумя пальцами (свести — уменьшить, развести — увеличить); двойной клик — сброс.</div>
       <div class="ml-menu-note" id="menuBuildInfo" style="margin-top:6px;color:#475569"></div>
       <!-- Боевой режим: по умолчанию тренажёр. Кнопка "Бой" переключает на реальную торговлю T-Bank API прямо из HTML. -->
       <div class="ml-menu-row" style="margin-top:8px"><button class="ml-menu-btn" id="battleToggleBtn" onclick="toggleBattleModeUI()">Бой</button></div>
@@ -518,12 +526,25 @@ const LEV_LEVELS = [0.1, 1, 2, 4, 8];
 const LEV_SELL = LEV_LEVELS.slice();
 const LEV_BUY  = LEV_LEVELS.slice();
 function levLabel(l){ return Math.abs(+l - 0.1) < 1e-9 ? '0.1x' : (l + 'x'); }
-// Шаг свечи фиксирован: при перетаскивании разделителя меняется число видимых свечей, а не их ширина.
-// Иначе в суженной панели свечи становятся нечитаемо узкими.
+// Базовый шаг свечи; масштаб (колесо мыши / щипок двумя пальцами) меняет шаг
+// и ценовой диапазон, а перетаскивание разделителя по-прежнему меняет только число свечей.
 const CANDLE_PX = 7;
 const CHART_SIDE_PADS = 64 + 10; // axisPad + sidePad (не зависят от направления графика)
+const CHART_ZOOM_MIN = 0.35;
+const CHART_ZOOM_MAX = 8;
+function clampChartZoom(z){
+  const v = Number(z);
+  return Number.isFinite(v) ? Math.max(CHART_ZOOM_MIN, Math.min(CHART_ZOOM_MAX, v)) : 1;
+}
+function chartCandlePx(){ return CANDLE_PX * clampChartZoom(chartGeom.zoom); }
+function setChartZoom(z){
+  const next = clampChartZoom(z);
+  if(Math.abs(next - clampChartZoom(chartGeom.zoom)) < 1e-4) return false;
+  chartGeom.zoom = next;
+  return true;
+}
 function chartFitCount(w){
-  return Math.max(4, Math.floor(Math.max(1, w - CHART_SIDE_PADS) / CANDLE_PX));
+  return Math.max(4, Math.floor(Math.max(1, w - CHART_SIDE_PADS) / chartCandlePx()));
 }
 const MOBILE_LAYOUT_KEY = 'ml-trainer-export-layout-v1';
 let widgetDrag = null;
@@ -2052,8 +2073,11 @@ function onWidgetClick(ev, kind){
 const WIDGET_IDS=['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'];
 function isRotatedLayout(){ return document.documentElement.classList.contains('ml-rotated'); }
 function syncScreenOrientation(){
-  const rotated = window.innerHeight > window.innerWidth;
+  const portraitViewport = window.innerHeight > window.innerWidth;
+  const desktopPortrait = portraitViewport && isDesktopPortraitAllowed();
+  const rotated = portraitViewport && !desktopPortrait;
   document.documentElement.classList.toggle('ml-rotated', rotated);
+  document.documentElement.classList.toggle('ml-desktop-portrait', desktopPortrait);
   return rotated;
 }
 // На небольших экранах (по фактическим размерам окна, без определения типа устройства)
@@ -2068,6 +2092,11 @@ function syncScreenOrientation(){
 const COMPACT_SHORT_SIDE_PX = 760;
 const COMPACT_LONG_SIDE_PX = 1000;
 const PHONE_SCREEN_SHORT_SIDE_PX = 768;
+// Портретный режим без поворота разрешён только на крупных не-мобильных экранах:
+// короткая сторона окна не меньше COMPACT_LONG_SIDE_PX (1000 px), т.е. монитор
+// от ~1080p в портретной ориентации; телефоны/планшеты и маленькие окна
+// по-прежнему поворачиваются на 90°.
+const DESKTOP_PORTRAIT_MIN_SIDE_PX = 1000;
 function isCompactTradeScreen(){
   const w = window.innerWidth || document.documentElement.clientWidth;
   const h = window.innerHeight || document.documentElement.clientHeight;
@@ -2081,6 +2110,12 @@ function isCompactTradeScreen(){
   const mobileUa = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || '');
   const phoneScreen = ((!fine && (coarse || navigator.maxTouchPoints > 0)) || mobileUa) && Math.min(sw, sh) < PHONE_SCREEN_SHORT_SIDE_PX;
   return smallViewport || phoneScreen;
+}
+function isDesktopPortraitAllowed(){
+  if(isCompactTradeScreen()) return false;
+  const w = window.innerWidth || document.documentElement.clientWidth;
+  const h = window.innerHeight || document.documentElement.clientHeight;
+  return Math.min(w, h) >= DESKTOP_PORTRAIT_MIN_SIDE_PX;
 }
 function syncCompactTradeLayout(){
   const compact = isCompactTradeScreen();
@@ -2127,6 +2162,7 @@ function resetMobileView(){
   const wSec=document.getElementById('widgetSecTf'); if(wSec){ wSec.style.left='214px'; wSec.style.top='158px'; }
   const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='84px'; wCur.style.top='210px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
+  chartGeom.zoom=1; chartGeom.panPx=0;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
   clampWidgetsToArea();
   toggleMenu(false); syncPickers();
@@ -2236,7 +2272,14 @@ function renderLeverageButtons(){
 
 const chartScrub = { active:false, pointerId:-1, lastX:0, lastY:0 };
 // Геометрия основной ценовой панели — нужна для отрисовки и перетаскивания линий SL/TP.
-const chartGeom = { left:10, priceTop:10, priceH:100, maxP:1, minP:0, cw:1, panPx:0 };
+// zoom: 1 = обычный масштаб; >1 = приближение (крупнее свечи), <1 = отдаление.
+const chartGeom = { left:10, priceTop:10, priceH:100, maxP:1, minP:0, cw:1, panPx:0, zoom:1 };
+const chartPointers = new Map();
+const chartPinch = { active:false, startDist:0, startZoom:1 };
+function chartPinchDist(){
+  const pts = Array.from(chartPointers.values());
+  return pts.length >= 2 ? Math.max(1, Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y)) : 0;
+}
 const signalDrag = { active:false, pointerId:-1, kind:null };
 const SIGNAL_HIT_PX = 12;
 function activeSignalLevels(){
@@ -2259,6 +2302,19 @@ function hitSignalLine(y){
 function onChartPointerDown(e){
   // Линии SL/TP перетаскиваются мышью/пальцем прямо по графику (приоритет над перемоткой).
   if(!state.battleMode && e.button!=null && e.button!==0) return;
+  if(!state.battleMode && e.currentTarget){
+    chartPointers.set(e.pointerId, localPoint(e, e.currentTarget));
+    // Щипок двумя пальцами: сведение уменьшает масштаб, разведение увеличивает.
+    if(chartPointers.size>=2){
+      chartPinch.active=true;
+      chartPinch.startDist=chartPinchDist();
+      chartPinch.startZoom=clampChartZoom(chartGeom.zoom);
+      chartScrub.active=false; signalDrag.active=false;
+      try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(err){}
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
+  }
   if(!state.battleMode){
     const p=localPoint(e, e.currentTarget);
     const hit=hitSignalLine(p.y);
@@ -2279,6 +2335,16 @@ function onChartPointerDown(e){
 }
 function onChartPointerMove(e){
   const canvas=document.getElementById('chart');
+  if(e && e.currentTarget && chartPointers.has(e.pointerId)){
+    chartPointers.set(e.pointerId, localPoint(e, e.currentTarget));
+  }
+  if(chartPinch.active){
+    if(chartPointers.size<2) return;
+    const dist=chartPinchDist();
+    if(dist>0 && setChartZoom(chartPinch.startZoom * (dist / chartPinch.startDist))) render();
+    if(e && e.preventDefault) e.preventDefault();
+    return;
+  }
   if(signalDrag.active){
     if(e.pointerId!==signalDrag.pointerId) return;
     if(state.position==='flat'){
@@ -2353,6 +2419,19 @@ function onChartPointerMove(e){
   if(changed) render();
 }
 function onChartPointerUp(e){
+  if(e && e.pointerId!=null) chartPointers.delete(e.pointerId);
+  if(chartPinch.active){
+    if(chartPointers.size>=2){
+      // Один из пальцев отпустили, но два ещё остались — продолжаем щипок без скачка масштаба.
+      chartPinch.startDist=chartPinchDist();
+      chartPinch.startZoom=clampChartZoom(chartGeom.zoom);
+      return;
+    }
+    chartPinch.active=false;
+    chartScrub.active=false; chartScrub.pointerId=-1;
+    signalDrag.active=false; signalDrag.pointerId=-1; signalDrag.kind=null;
+    return;
+  }
   if(signalDrag.active){
     if(e && e.pointerId!=null && e.pointerId!==signalDrag.pointerId) return;
     signalDrag.active=false; signalDrag.pointerId=-1; signalDrag.kind=null;
@@ -2365,6 +2444,21 @@ function onChartPointerUp(e){
   if(e && e.pointerId!=null && e.pointerId!==chartScrub.pointerId) return;
   chartScrub.active=false; chartScrub.pointerId=-1;
   try{ const cv=document.getElementById('chart'); if(cv) cv.releasePointerCapture(e.pointerId); }catch(err){}
+}
+// Масштаб колесом мыши: вверх (deltaY<0) — приблизить, вниз — отдалить.
+function onChartWheel(e){
+  if(state.battleMode) return;
+  if(e && e.preventDefault) e.preventDefault();
+  const scale = e && e.deltaMode===1 ? 16 : (e && e.deltaMode===2 ? 100 : 1);
+  const dy = (Number(e && e.deltaY)||0) * scale;
+  if(!dy) return;
+  const factor = Math.max(0.55, Math.min(1.8, Math.exp(-dy / 500)));
+  if(setChartZoom(clampChartZoom(chartGeom.zoom) * factor)) render();
+}
+function onChartDoubleClick(){
+  if(state.battleMode) return;
+  chartGeom.zoom=1; chartGeom.panPx=0;
+  render();
 }
 
 function init(){
@@ -2393,6 +2487,14 @@ function init(){
     chart.addEventListener('pointerup', onChartPointerUp);
     chart.addEventListener('pointercancel', onChartPointerUp);
     chart.addEventListener('pointerleave', onChartPointerUp);
+    chart.addEventListener('wheel', onChartWheel, { passive:false });
+    chart.addEventListener('dblclick', onChartDoubleClick);
+  }
+  const secondaryChart=document.getElementById('secondaryChart');
+  if(secondaryChart){
+    secondaryChart.style.touchAction='none';
+    secondaryChart.addEventListener('wheel', onChartWheel, { passive:false });
+    secondaryChart.addEventListener('dblclick', onChartDoubleClick);
   }
   applySecurity(true);
 }
@@ -2422,6 +2524,7 @@ function applySecurity(resetTf){
 function resetForTf(){
   stopTimer();
   chartGeom.panPx = 0;
+  chartGeom.zoom = 1;
   if(isComposedMode()){
     const base=composedBaseCandles();
     const ratio=Math.max(1, Math.round((state.composedTargetSec||300)/Math.max(1,(state.composedBaseSec||60))));
@@ -3023,6 +3126,9 @@ function drawChart(cfg){
   const signalLevels = (!cfg && !state.battleMode) ? activeSignalLevels() : [];
   for(const lv of signalLevels){ if(nearPrice(lv.price)){ if(lv.price<minP) minP=lv.price; if(lv.price>maxP) maxP=lv.price; } }
   const pad=(maxP-minP)*0.06; minP-=pad; maxP+=pad;
+  // Масштаб графика (колесо/щипок) сжимает или растягивает ценовой диапазон вокруг середины.
+  const zoom = clampChartZoom(chartGeom.zoom);
+  if(zoom!==1){ const mid=(maxP+minP)/2, half=(maxP-minP)/(2*zoom); minP=mid-half; maxP=mid+half; }
   // Вертикальный панораминг: свайп/перетаскивание сдвигает окно цен (чтобы видеть SL/TP за краем).
   const panPx = (!cfg ? (Number(chartGeom.panPx)||0) : 0);
   const panPrice = panPx * ((maxP-minP) / Math.max(1, priceH));
@@ -3065,7 +3171,7 @@ function drawChart(cfg){
   ctx.beginPath(); ctx.rect(left, priceTop, cw, priceH); ctx.clip();
 
   // candles
-  const bodyW=Math.max(1, Math.min(12, xStep*0.62));
+  const bodyW=Math.max(1, Math.min(12*zoom, xStep*0.62));
   for(let i=0;i<slice.length;i++){
     const c=slice[i]; const o=+c[1],h=+c[2],l=+c[3],cl=+c[4]; const x=xAt(i);
     const up=cl>=o;

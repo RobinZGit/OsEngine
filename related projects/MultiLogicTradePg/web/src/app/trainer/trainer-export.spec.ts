@@ -343,7 +343,7 @@ describe('trainer-export', () => {
     };
     const html = buildTrainerExportHtml(data);
     expect(html).toContain('html.ml-rotated .page{position:fixed;left:0;top:0;width:100dvh;height:100dvw;transform:translateX(100dvw) rotate(90deg);transform-origin:0 0}');
-    expect(html).toContain('html:not(.ml-rotated) .ml-widget{left:auto !important');
+    expect(html).toContain('html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget{left:auto !important');
     expect(html).toContain('const startX=localPoint(ev, wrap).x');
     expect(html).toContain('const dx = p.x - chartScrub.lastX;');
     expect(html).toContain('chartGeom.panPx = (Number(chartGeom.panPx)||0) + dy;');
@@ -1393,6 +1393,91 @@ describe('trainer-export', () => {
       dispatchSignalDrag(win, 'tp', price + 0.3); // пересекло линию цены
       expect(win.eval('state.position')).toBe('flat');
       expect(win.eval('state.trades.length')).toBe(1);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('allows desktop portrait without rotation, hiding side strips and keeping the bottom panel', async () => {
+    const html = buildTrainerExportHtml(makeSlTpData());
+    expect(html).toContain('html.ml-desktop-portrait .ml-side-strip{display:none !important}');
+    expect(html).toContain('var desktopPortrait=h>w&&!compact&&Math.min(w,h)>=1000;');
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '1200px';
+    iframe.style.height = '1600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      expect(win.innerWidth).toBeLessThan(win.innerHeight);
+      expect(doc.documentElement.classList.contains('ml-desktop-portrait')).toBeTrue();
+      expect(doc.documentElement.classList.contains('ml-rotated')).toBeFalse();
+      expect(doc.documentElement.classList.contains('ml-compact-trade')).toBeFalse();
+      expect(win.getComputedStyle(doc.getElementById('sellStrip')).display).toBe('none');
+      expect(win.getComputedStyle(doc.getElementById('buyStrip')).display).toBe('none');
+      expect(win.getComputedStyle(doc.querySelector('.ml-bottom')).display).toBe('grid');
+      const chartRow = doc.getElementById('chartRow') as HTMLElement;
+      const splitWrap = doc.getElementById('splitWrap') as HTMLElement;
+      expect(splitWrap.offsetWidth).toBe(chartRow.clientWidth);
+
+      // Узкий портрет (телефон/маленькое окно) по-прежнему поворачивается на 90°.
+      iframe.style.width = '400px';
+      iframe.style.height = '800px';
+      win.dispatchEvent(new Event('resize'));
+      expect(doc.documentElement.classList.contains('ml-rotated')).toBeTrue();
+      expect(doc.documentElement.classList.contains('ml-desktop-portrait')).toBeFalse();
+    } finally {
+      iframe.remove();
+    }
+  }, 20000);
+
+  it('zooms chart with pinch and mouse wheel, and resets zoom on double click', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+      const r = canvas.getBoundingClientRect();
+      const cx = r.left + canvas.clientWidth / 2;
+      const cy = r.top + canvas.clientHeight / 2;
+      const firePinch = (type: string, id: number, dx: number) => canvas.dispatchEvent(new win.PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: id, button: 0, clientX: cx + dx, clientY: cy,
+      }));
+      const fit0 = win.chartFitCount(canvas.clientWidth);
+      expect(win.eval('chartGeom.zoom')).toBe(1);
+
+      // Разводим пальцы: масштаб увеличивается, свечей в той же ширине помещается меньше.
+      firePinch('pointerdown', 11, -40);
+      firePinch('pointerdown', 12, 40);
+      firePinch('pointermove', 11, -100);
+      firePinch('pointermove', 12, 100);
+      firePinch('pointerup', 11, -100);
+      firePinch('pointerup', 12, 100);
+      expect(win.eval('chartGeom.zoom')).toBeGreaterThan(1.5);
+      expect(win.chartFitCount(canvas.clientWidth)).toBeLessThan(fit0);
+
+      // Сводим пальцы: масштаб уменьшается.
+      firePinch('pointerdown', 13, -100);
+      firePinch('pointerdown', 14, 100);
+      firePinch('pointermove', 13, -20);
+      firePinch('pointermove', 14, 20);
+      firePinch('pointerup', 13, -20);
+      firePinch('pointerup', 14, 20);
+      const zOut = win.eval('chartGeom.zoom') as number;
+      expect(zOut).toBeLessThan(1);
+      expect(win.chartFitCount(canvas.clientWidth)).toBeGreaterThan(fit0);
+
+      // Колесо мыши: вверх приближает, вниз отдаляет.
+      canvas.dispatchEvent(new win.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -200 }));
+      expect(win.eval('chartGeom.zoom')).toBeGreaterThan(zOut);
+      canvas.dispatchEvent(new win.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 400 }));
+      expect(win.eval('chartGeom.zoom')).toBeLessThan(zOut + 0.01);
+
+      canvas.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }));
+      expect(win.eval('chartGeom.zoom')).toBe(1);
     } finally {
       iframe.remove();
     }
