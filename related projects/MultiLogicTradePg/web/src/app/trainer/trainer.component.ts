@@ -82,10 +82,10 @@ export class TrainerComponent implements OnInit, OnDestroy {
   executionDelaySec = 30;
   depositPct = 10;
   speedMs = 1000;
-  signalTpPct = 0.4;
-  signalSlPct = 0.2;
-  signalTpAuto = false;
-  signalSlAuto = false;
+  signalTpPct = 3;
+  signalSlPct = 1;
+  signalTpAuto = true;
+  signalSlAuto = true;
 
   exporting = false;
   exportStatus = '';

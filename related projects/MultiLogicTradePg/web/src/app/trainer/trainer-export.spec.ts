@@ -345,7 +345,8 @@ describe('trainer-export', () => {
     expect(html).toContain('html.ml-rotated .page{position:fixed;left:0;top:0;width:100dvh;height:100dvw;transform:translateX(100dvw) rotate(90deg);transform-origin:0 0}');
     expect(html).toContain('html:not(.ml-rotated) .ml-widget{left:auto !important');
     expect(html).toContain('const startX=localPoint(ev, wrap).x');
-    expect(html).toContain('const dx = localPoint(e, canvas).x - chartScrub.lastX;');
+    expect(html).toContain('const dx = p.x - chartScrub.lastX;');
+    expect(html).toContain('chartGeom.panPx = (Number(chartGeom.panPx)||0) + dy;');
 
     const prevTimeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
     jasmine.DEFAULT_TIMEOUT_INTERVAL = 15000;
@@ -1231,6 +1232,167 @@ describe('trainer-export', () => {
       const win = iframe.contentWindow as any;
       expect(win.eval('state.commissionPct')).toBe(0.05);
       expect(win.commission(100, 10)).toBeCloseTo(0.5, 6);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  function makeSlTpData(overrides: Partial<TrainerExportData['defaults']> = {}): TrainerExportData {
+    const candles = Array.from({ length: 60 }, (_, i) => {
+      const base = 100 + i * 0.2;
+      return {
+        dt: new Date(Date.UTC(2026, 0, 1) + i * 300000).toISOString().slice(0, 19).replace('T', ' '),
+        open_price: base, high_price: base + 0.3, low_price: base - 0.3, close_price: base, volume: 1000,
+      };
+    });
+    return {
+      version: 3, exportedAt: '2026-12-26T10:00:00.000Z',
+      defaultSecurityId: 1, defaultIndicators: [],
+      defaults: { commissionPct: 0.05, executionDelaySec: 0, speedMs: 1000, ...overrides },
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 10,
+        timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+        byTf: { '10': buildExportTfData(10, '5m', 300, candles) },
+      }],
+    };
+  }
+
+  async function loadExportInIframe(html: string): Promise<{ iframe: HTMLIFrameElement; win: any }> {
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px';
+    iframe.style.height = '700px';
+    document.body.appendChild(iframe);
+    await new Promise<void>((resolve, reject) => {
+      iframe.onload = () => resolve();
+      iframe.onerror = (e) => reject(e);
+      iframe.srcdoc = html;
+    });
+    return { iframe, win: iframe.contentWindow as any };
+  }
+
+  function yForPrice(win: any, price: number): number {
+    return win.eval('chartGeom.priceTop + (chartGeom.maxP - ' + price + ')/(chartGeom.maxP - chartGeom.minP)*chartGeom.priceH') as number;
+  }
+
+  function dispatchSignalDrag(win: any, kind: 'sl' | 'tp', targetPrice: number): void {
+    const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    const g = win.eval('chartGeom');
+    const startPrice = win.eval('state.' + (kind === 'sl' ? 'stopPrice' : 'takePrice')) as number;
+    const x = r.left + g.left + 30;
+    const ev = (type: string, price: number) => new win.PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, button: 0,
+      clientX: x, clientY: r.top + yForPrice(win, price),
+    });
+    canvas.dispatchEvent(ev('pointerdown', startPrice));
+    canvas.dispatchEvent(ev('pointermove', targetPrice));
+    canvas.dispatchEvent(ev('pointerup', targetPrice));
+  }
+
+  // Считаем пиксели точного оттенка заливки зоны по строке (вне меток SL/TP слева),
+  // чтобы свечи, сетка и фон сессии не мешали проверке.
+  function countZonePixels(win: any, price: number, kind: 'pink' | 'green'): number {
+    const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d')!;
+    const dpr = win.devicePixelRatio || 1;
+    const y = Math.round(yForPrice(win, price) * dpr);
+    const g = win.eval('chartGeom');
+    const x0 = Math.round((g.left + 100) * dpr);
+    const w = Math.max(1, Math.round((g.cw - 100) * dpr));
+    const data = ctx.getImageData(x0, y, w, 1).data;
+    // Заливка поверх белого фона и поверх серого фона неторговой сессии (#cfd6df).
+    const targets = kind === 'pink' ? [[254, 235, 238], [212, 199, 210]] : [[224, 248, 234], [184, 212, 206]];
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (targets.some(t => Math.abs(data[i] - t[0]) <= 4 && Math.abs(data[i + 1] - t[1]) <= 4 && Math.abs(data[i + 2] - t[2]) <= 4)) count++;
+    }
+    return count;
+  }
+
+  it('defaults SL to 1% and TP to 3% with auto-close enabled', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      expect(win.eval('state.signalSlPct')).toBe(1);
+      expect(win.eval('state.signalTpPct')).toBe(3);
+      expect(win.eval('state.signalSlAuto')).toBeTrue();
+      expect(win.eval('state.signalTpAuto')).toBeTrue();
+      expect((win.document.getElementById('signalSlPctInp') as HTMLInputElement).value).toBe('1');
+      expect((win.document.getElementById('signalTpPctInp') as HTMLInputElement).value).toBe('3');
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('draws pink SL loss zone below entry and green TP profit zone above entry for a long', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1); render();');
+      const entry = win.eval('state.entryPrice') as number;
+      const sl = win.eval('state.stopPrice') as number;
+      const tp = win.eval('state.takePrice') as number;
+      expect(sl).toBeLessThan(entry);
+      expect(tp).toBeGreaterThan(entry);
+      expect(win.eval('activeSignalLevels().map(x=>x.kind).join(",")')).toBe('sl,tp');
+      expect(countZonePixels(win, (entry + sl) / 2, 'pink')).toBeGreaterThan(20); // розовая зона убытка
+      expect(countZonePixels(win, (entry + tp) / 2, 'green')).toBeGreaterThan(20); // зелёная зона прибыли
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('recolors the zone when dragging SL into the profit area and closes when the line crosses price', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ signalTpPct: 20 })));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1); state.visibleCount=40; render();');
+      const entry = win.eval('state.entryPrice') as number;
+      const price = win.eval('curPrice()') as number;
+      expect(price).toBeGreaterThan(entry);
+      const mid = (entry + price) / 2;
+      dispatchSignalDrag(win, 'sl', mid);
+      expect(win.eval('state.position')).toBe('long');
+      expect(win.eval('state.stopPrice')).toBeCloseTo(mid, 0);
+      expect(countZonePixels(win, (entry + mid) / 2, 'green')).toBeGreaterThan(20); // SL зашёл в прибыль — зона перекрасилась в зелёный
+      dispatchSignalDrag(win, 'sl', price + 0.3); // пересекло линию цены
+      expect(win.eval('state.position')).toBe('flat');
+      expect(win.eval('state.trades.length')).toBe(1);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('manual SL drag does not overwrite configured SL % for the next position', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),8); state.visibleCount=40; render();');
+      const price = win.eval('curPrice()') as number;
+      dispatchSignalDrag(win, 'sl', price + 0.3); // SL сработал при перетаскивании
+      expect(win.eval('state.position')).toBe('flat');
+      expect(win.eval('state.signalSlPct')).toBe(1);
+      win.eval('executeOrder("long","open",curDt(),curPrice(),8);');
+      const entry = win.eval('state.entryPrice') as number;
+      const sl = win.eval('state.stopPrice') as number;
+      expect(win.eval('state.stopPriceManual')).toBeFalse();
+      expect(sl).toBeLessThan(entry);
+      expect((entry - sl) / entry * 100).toBeCloseTo(1, 0);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('recolors the TP zone into the loss area and triggers when TP crosses price', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ signalSlPct: 20 })));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("short","open",curDt(),curPrice(),1); state.visibleCount=40; render();');
+      const entry = win.eval('state.entryPrice') as number;
+      const price = win.eval('curPrice()') as number;
+      expect(price).toBeGreaterThan(entry); // шорт в убытке
+      const mid = (entry + price) / 2;
+      dispatchSignalDrag(win, 'tp', mid); // TP выше входа, но ниже цены — в зоне убытка
+      expect(win.eval('state.position')).toBe('short');
+      expect(countZonePixels(win, (entry + mid) / 2, 'pink')).toBeGreaterThan(20);
+      dispatchSignalDrag(win, 'tp', price + 0.3); // пересекло линию цены
+      expect(win.eval('state.position')).toBe('flat');
+      expect(win.eval('state.trades.length')).toBe(1);
     } finally {
       iframe.remove();
     }
