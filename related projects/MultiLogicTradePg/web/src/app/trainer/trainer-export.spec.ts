@@ -1291,7 +1291,7 @@ describe('trainer-export', () => {
 
   // Считаем пиксели точного оттенка заливки зоны по строке (вне меток SL/TP слева),
   // чтобы свечи, сетка и фон сессии не мешали проверке.
-  function countZonePixels(win: any, price: number, kind: 'pink' | 'green'): number {
+  function countZonePixels(win: any, price: number, kind: 'pink' | 'pale' | 'green'): number {
     const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
     const ctx = canvas.getContext('2d')!;
     const dpr = win.devicePixelRatio || 1;
@@ -1301,7 +1301,9 @@ describe('trainer-export', () => {
     const w = Math.max(1, Math.round((g.cw - 100) * dpr));
     const data = ctx.getImageData(x0, y, w, 1).data;
     // Заливка поверх белого фона и поверх серого фона неторговой сессии (#cfd6df).
-    const targets = kind === 'pink' ? [[254, 235, 238], [212, 199, 210]] : [[224, 248, 234], [184, 212, 206]];
+    const targets = kind === 'pink' ? [[254, 235, 238], [212, 199, 210]]
+      : kind === 'pale' ? [[255, 246, 248], [210, 208, 218]]
+      : [[224, 248, 234], [184, 212, 206]];
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (targets.some(t => Math.abs(data[i] - t[0]) <= 4 && Math.abs(data[i + 1] - t[1]) <= 4 && Math.abs(data[i + 2] - t[2]) <= 4)) count++;
@@ -1398,6 +1400,180 @@ describe('trainer-export', () => {
     }
   });
 
+  it('enables trail checkboxes for both SL and TP by default', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      expect(win.eval('state.signalSlTrail')).toBeTrue();
+      expect(win.eval('state.signalTpTrail')).toBeTrue();
+      expect((win.document.getElementById('signalSlTrailCheck') as HTMLElement).textContent).toBe('☑');
+      expect((win.document.getElementById('signalTpTrailCheck') as HTMLElement).textContent).toBe('☑');
+      win.eval("toggleSignalTrail('sl')");
+      expect(win.eval('state.signalSlTrail')).toBeFalse();
+      expect((win.document.getElementById('signalSlTrailCheck') as HTMLElement).textContent).toBe('☐');
+      expect(win.eval('state.signalTpTrail')).toBeTrue();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('shows Trail checkbox on SL/TP line labels: tap toggles trail, dragging the rest of the label moves the line', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1); render();');
+      const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+      const r = canvas.getBoundingClientRect();
+      const ev = (type: string, x: number, y: number) => new win.PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 1, button: 0,
+        clientX: r.left + x, clientY: r.top + y,
+      });
+
+      const boxes = win.eval('signalLabelBoxes');
+      expect(boxes.sl).toBeTruthy();
+      expect(boxes.tp).toBeTruthy();
+      expect(boxes.sl.checkBox).toBeTruthy();
+      expect(boxes.tp.checkBox).toBeTruthy();
+      expect(win.eval('state.signalSlTrail')).toBeTrue();
+      expect(win.eval('state.signalTpTrail')).toBeTrue();
+
+      for (const kind of ['sl', 'tp'] as const) {
+        const cb = win.eval('signalLabelBoxes.' + kind + '.checkBox');
+        const slBefore = win.eval('state.stopPrice') as number;
+        const tpBefore = win.eval('state.takePrice') as number;
+        const cx = cb.x + cb.w / 2;
+        const cy = cb.y + cb.h / 2;
+        canvas.dispatchEvent(ev('pointerdown', cx, cy));
+        canvas.dispatchEvent(ev('pointerup', cx, cy));
+        expect(win.eval(kind === 'sl' ? 'state.signalSlTrail' : 'state.signalTpTrail')).toBeFalse();
+        expect(win.eval('state.stopPrice')).toBe(slBefore);
+        expect(win.eval('state.takePrice')).toBe(tpBefore);
+      }
+
+      // Перетаскивание за левую часть метки (цена) двигает саму линию SL.
+      const b = win.eval('signalLabelBoxes.sl');
+      const slBefore = win.eval('state.stopPrice') as number;
+      const x = b.x + 2, y = b.y + b.h / 2;
+      canvas.dispatchEvent(ev('pointerdown', x, y));
+      canvas.dispatchEvent(ev('pointermove', x, y - 25));
+      canvas.dispatchEvent(ev('pointerup', x, y - 25));
+      expect(win.eval('state.stopPrice')).toBeGreaterThan(slBefore);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('trails SL when scrubbing the chart forward in trainer mode (not only during playback)', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1);');
+      const sl0 = win.eval('state.stopPrice') as number;
+      const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+      const r = canvas.getBoundingClientRect();
+      const g = win.eval('chartGeom');
+      const x = r.left + g.left + 40;
+      const y = r.top + g.priceTop + 5; // вдали от линий SL/TP, чтобы не схватить drag линии
+      const ev = (type: string, clientX: number) => new win.PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY: y,
+      });
+      // drag left => вперёд по свечам (цена растёт)
+      canvas.dispatchEvent(ev('pointerdown', x));
+      canvas.dispatchEvent(ev('pointermove', x - 60));
+      canvas.dispatchEvent(ev('pointerup', x - 60));
+      expect(win.eval('state.position')).toBe('long');
+      expect(win.eval('curPrice()')).toBeGreaterThan(win.eval('state.entryPrice'));
+      expect(win.eval('state.stopPrice')).toBeGreaterThan(sl0);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('trails SL and TP forward with the price, never backwards, and stops when the trail checkbox is off', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1);');
+      const entry = win.eval('state.entryPrice') as number;
+      const sl0 = win.eval('state.stopPrice') as number;
+      const tp0 = win.eval('state.takePrice') as number;
+      const c = (win.eval('state.commissionPct') as number) / 100;
+      const expected = (p: number, pct: number) => p * (pct / 100 + 1 + c) / (1 - c);
+
+      win.eval('state.playing=true; tick(); tick(); tick();');
+      const up = win.eval('curPrice()') as number;
+      expect(up).toBeGreaterThan(entry);
+      expect(win.eval('state.stopPrice')).toBeCloseTo(expected(up, -1), 6);
+      expect(win.eval('state.takePrice')).toBeCloseTo(expected(up, 3), 6);
+      expect(win.eval('state.stopPrice')).toBeGreaterThan(sl0);
+      expect(win.eval('state.takePrice')).toBeGreaterThan(tp0);
+      const slHigh = win.eval('state.stopPrice') as number;
+      const tpHigh = win.eval('state.takePrice') as number;
+
+      win.trailSignalLevels(entry); // цена откатилась назад — уровни не откатываются
+      expect(win.eval('state.stopPrice')).toBe(slHigh);
+      expect(win.eval('state.takePrice')).toBe(tpHigh);
+
+      win.eval("toggleSignalTrail('sl')");
+      win.trailSignalLevels(up + 2);
+      expect(win.eval('state.stopPrice')).toBe(slHigh);
+      expect(win.eval('state.takePrice')).toBeGreaterThan(tpHigh);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('trails SL/TP on each battle last price poll without rolling back on account sync', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      const st = win.eval('state');
+      st.battleMode = true;
+      st.battleLastPrice = null;
+      st.position = 'long';
+      st.entryPrice = 100;
+      st.qty = 1;
+      st.entryCommission = 0;
+      win.syncSignalLevels();
+      const sl0 = st.stopPrice as number;
+      const tp0 = st.takePrice as number;
+      const candlesBefore = JSON.stringify(win.candles());
+
+      let last = 120;
+      win.resolveBattleInstrumentId = async () => 'uid-1';
+      win.tbankRequest = async () => ({ lastPrices: [{ instrumentId: 'uid-1', price: { units: last, nano: 0 } }] });
+      await win.loadBattleLastPrice();
+      expect(st.stopPrice).toBeGreaterThan(sl0);
+      expect(st.takePrice).toBeGreaterThan(tp0);
+      expect(JSON.stringify(win.candles())).toBe(candlesBefore);
+      const slHigh = st.stopPrice as number;
+
+      last = 105; // откат цены и периодический пересчёт от счёта не сдвигают стоп назад
+      await win.loadBattleLastPrice();
+      win.syncSignalLevels();
+      expect(st.stopPrice).toBe(slHigh);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('starts the green zone only above the double-commission breakeven for both long and short', async () => {
+    for (const side of ['long', 'short'] as const) {
+      const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ commissionPct: 0.5, signalSlPct: 2 })));
+      try {
+        win.eval(`state.visibleCount=30; state.playIndex=30; render(); executeOrder("${side}","open",curDt(),curPrice(),1); state.visibleCount=60; state.playIndex=60; render();`);
+        const entry = win.eval('state.entryPrice') as number;
+        const be = win.eval('signalBreakevenPrice()') as number;
+        const c = 0.005;
+        expect(be).toBeCloseTo(side === 'long' ? entry * (1 + c) / (1 - c) : entry * (1 - c) / (1 + c), 6);
+        const sl = win.eval('state.stopPrice') as number;
+        const tp = win.eval('state.takePrice') as number;
+        // Коридор комиссии (вход ↔ безубыток) — более бледный розовый;
+        // реальный убыток (вход ↔ SL) — обычный розовый; выше безубытка — зелёный.
+        expect(countZonePixels(win, (entry + be) / 2, 'pale')).toBeGreaterThan(20);
+        expect(countZonePixels(win, (entry + sl) / 2, 'pink')).toBeGreaterThan(20);
+        expect(countZonePixels(win, side === 'long' ? (be + tp) / 2 : (tp + be) / 2, 'green')).toBeGreaterThan(20);
+      } finally {
+        iframe.remove();
+      }
+    }
+  });
+
   it('allows desktop portrait without rotation, hiding side strips and keeping the bottom panel', async () => {
     const html = buildTrainerExportHtml(makeSlTpData());
     expect(html).toContain('html.ml-desktop-portrait .ml-side-strip{display:none !important}');
@@ -1478,6 +1654,157 @@ describe('trainer-export', () => {
 
       canvas.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }));
       expect(win.eval('chartGeom.zoom')).toBe(1);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('0.1x leverage uses 10% of deposit for both long and short in simulator', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.eval('state.visibleCount=30; state.playIndex=30; render();');
+      const price = win.eval('curPrice()') as number;
+      const expected = Math.floor((1000000 * 0.1) / price);
+      expect(win.eval('leveragedFraction(0.1)')).toBe(0.1);
+      expect(win.eval('leverageTitle(0.1)')).toContain('10%');
+
+      win.executeOrder('long', 'open', win.curDt(), price, 0.1);
+      expect(win.eval('state.position')).toBe('long');
+      expect(win.eval('state.qty')).toBe(expected);
+      win.executeOrder('short', 'close', win.curDt(), price, 1);
+
+      win.scheduleOrder('short', 'open', 0.1);
+      expect(win.eval('state.position')).toBe('short');
+      expect(win.eval('state.qty')).toBe(expected);
+      win.executeOrder('long', 'close', win.curDt(), price, 1);
+
+      // Отложенная заявка не должна превращать 'base' / 0.1x в 100% депозита.
+      win.eval('state.delaySec=2;');
+      (win as any).buy(0.1);
+      expect(win.eval('state.pending.leverage')).toBe(0.1);
+      (win as any).buy('base');
+      expect(win.eval('state.pending.leverage')).toBe('base');
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('0.1x leverage sends 10% of battle cash for both long and short', async () => {
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const instrument = { uid: 'alrs-uid', figi: 'ALRSFIGI', ticker: 'ALRS', lot: 10, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    const candles = Array.from({ length: 10 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(100), high: q(101), low: q(99), close: q(100), volume: 100,
+    }));
+    const orders: any[] = [];
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    try {
+      win.tbankRequest = async (methodPath: string, body?: any) => {
+        if (methodPath.includes('FindInstrument')) return { instruments: [instrument] };
+        if (methodPath.includes('GetInstrumentBy')) return { instrument };
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(200000), totalAmountCurrencies: q(84500),
+          positions: [],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(84500) }] };
+        if (methodPath.includes('GetLastPrices')) return { lastPrices: [{ instrumentId: instrument.uid, price: q(100) }] };
+        if (methodPath.includes('PostOrder')) { orders.push(body); return { orderId: 'ok-' + orders.length }; }
+        return {};
+      };
+      const st = win.eval('state');
+      st.battleToken = 'stub';
+      st.battleAccountId = 'acc-1';
+      st.battleMode = true;
+      st.secId = 1;
+      await win.loadBattleAccountInfo(true);
+      await win.loadBattleCandles(true);
+      await win.loadBattleLastPrice();
+
+      const expectedLots = Math.floor(Math.floor(84500 * 0.1 / 100) / 10);
+      expect(expectedLots).toBe(8);
+      await win.placeBattleOrder('long', 0.1);
+      expect(orders[0].direction).toBe('ORDER_DIRECTION_BUY');
+      expect(Number(orders[0].quantity)).toBe(expectedLots);
+
+      // После подтверждения позиции счётом снова открываем в другую сторону.
+      st.position = 'flat';
+      await win.placeBattleOrder('short', 0.1);
+      expect(orders[1].direction).toBe('ORDER_DIRECTION_SELL');
+      expect(Number(orders[1].quantity)).toBe(expectedLots);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('picks up existing battle position on security change, blocks opening and closes no more than accepted lots', async () => {
+    const q = (v: number) => ({ units: Math.floor(v), nano: Math.round((v - Math.floor(v)) * 1e9) });
+    const inst1 = { uid: 'sec1-uid', figi: 'SEC1FIGI', ticker: 'SEC1', lot: 1, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    const inst2 = { uid: 'sec2-uid', figi: 'SEC2FIGI', ticker: 'SEC2', lot: 2, classCode: 'TQBR', apiTradeAvailableFlag: true };
+    const candles = Array.from({ length: 10 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 11, 23, 10, 0) + i * 300000).toISOString(),
+      open: q(100), high: q(101), low: q(99), close: q(100), volume: 100,
+    }));
+    const orders: any[] = [];
+    const data = makeSlTpData();
+    data.securities.push({
+      id: 2, name: 'SEC2', exchangeName: 'MOEX', defaultTfId: 10,
+      timeframes: [{ id: 10, tf: '5m', sec: 300 }],
+      byTf: data.securities[0].byTf,
+    });
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(data));
+    try {
+      win.tbankRequest = async (methodPath: string, body: any) => {
+        if (methodPath.includes('FindInstrument')) {
+          return { instruments: [String(body?.query || '').toUpperCase() === 'SEC2' ? inst2 : inst1] };
+        }
+        if (methodPath.includes('GetInstrumentBy')) {
+          return { instrument: String(body?.id || '') === inst2.uid ? inst2 : inst1 };
+        }
+        if (methodPath.includes('GetCandles')) return { candles };
+        if (methodPath.includes('GetPortfolio')) return {
+          totalAmountPortfolio: q(200000), totalAmountCurrencies: q(100000),
+          positions: [{
+            figi: inst2.figi, instrumentUid: inst2.uid, ticker: 'SEC2',
+            quantity: '12', averagePositionPrice: q(100), currentPrice: q(112), expectedYield: q(144),
+          }],
+        };
+        if (methodPath.includes('GetWithdrawLimits')) return { money: [{ currency: 'RUB', ...q(100000) }] };
+        if (methodPath.includes('GetLastPrices')) return { lastPrices: [{ instrumentId: inst2.uid, price: q(112) }] };
+        if (methodPath.includes('PostOrder')) { orders.push(body); return { orderId: 'ok-' + orders.length }; }
+        return {};
+      };
+      const st = win.eval('state');
+      const doc = win.document;
+      st.battleToken = 'stub';
+      st.battleAccountId = 'acc-1';
+      st.battleMode = true;
+      st.secId = 1;
+      await win.loadBattleAccountInfo(true);
+      expect(st.position).toBe('flat');
+
+      await win.changeSec(2);
+      expect(st.position).toBe('long');
+      expect(st.qty).toBe(12);
+      expect(st.battleQtyLots).toBe(12);
+      expect(st.entryPrice).toBe(100);
+      expect(win.unrealizedMoney()).toBe(144);
+      expect((doc.getElementById('curPnlValue') as HTMLElement).textContent).toContain('+144.00');
+      const buyBtns = Array.from(doc.querySelectorAll('#buyLev .ml-lev')) as HTMLButtonElement[];
+      expect(buyBtns.length).toBeGreaterThan(0);
+      expect(buyBtns.every(b => b.getAttribute('onclick') === 'closeAllPositions()')).toBeTrue();
+      const sellBtns = Array.from(doc.querySelectorAll('#sellLev .ml-lev')) as HTMLButtonElement[];
+      expect(sellBtns.every(b => b.disabled)).toBeTrue();
+
+      // Докупка 7 лотов вне тренажёра не должна закрываться им: закрываем только принятые 5 лотов.
+      const key = win.eval('battleInstrumentKey()') as string;
+      win.eval('state._battleAcceptedQty[' + JSON.stringify(key) + '].lots = 5; window.syncBattleStateFromAccount(); render();');
+      expect(st.qty).toBe(5);
+      // closeAllPositions() вызывает placeBattleOrder('long'|'short', 'base') для закрытия.
+      await win.placeBattleOrder('long', 'base');
+      expect(orders.length).toBe(1);
+      expect(orders[0].direction).toBe('ORDER_DIRECTION_SELL');
+      expect(Number(orders[0].quantity)).toBe(5);
     } finally {
       iframe.remove();
     }

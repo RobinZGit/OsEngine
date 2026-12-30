@@ -471,6 +471,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
           signalSlPct: Number(this.signalSlPct) || 0,
           signalTpAuto: true,
           signalSlAuto: true,
+          signalTpTrail: true,
+          signalSlTrail: true,
           depositFraction,
         },
         buildInfo,
