@@ -1293,12 +1293,15 @@ function depositBase(){
   const b=Number(state.nominalDeposit); return Number.isFinite(b)&&b>0?b:1000000;
 }
 function commission(price,qty){ return price*qty*(Math.max(0,state.commissionPct)/100); }
+// Комиссия продажи/закрытия по цене выхода — вторая часть двойной комиссии тренажёра
+// (первая — state.entryCommission при покупке/открытии).
+function exitCommission(price){ return commission(price, state.qty); }
 function unrealizedMoney(){
   if(state.battleMode){
     const pos=battleCurrentPosition(battleInfo());
     return pos ? pos.unrealized : 0;
   }
-  if(state.position==='flat'||state.entryPrice==null) return 0; const p=curPrice(); if(p==null) return 0; const dir=state.position==='long'?1:-1; const gross=(p-state.entryPrice)*dir*state.qty; return gross - (state.entryCommission||0) - commission(p,state.qty);
+  if(state.position==='flat'||state.entryPrice==null) return 0; const p=curPrice(); if(p==null) return 0; const dir=state.position==='long'?1:-1; const gross=(p-state.entryPrice)*dir*state.qty; return gross - (state.entryCommission||0) - exitCommission(p);
 }
 function unrealizedPct(){ const pnl=unrealizedMoney(); const base=depositBase(); if(!base) return 0; return (pnl/base)*100; }
 function totalPnlMoney(){
@@ -2860,7 +2863,7 @@ function executeOrder(side,action,dt,price,leverage){
     playTradeSound('close');
     const dir=state.position==='long'?1:-1;
     const gross=(price-state.entryPrice)*dir*state.qty;
-    const net=gross - (state.entryCommission||0) - commission(price,state.qty);
+    const net=gross - (state.entryCommission||0) - exitCommission(price); // двойная комиссия: покупка + продажа
     const base=depositBase();
     const pnlPct = base>0 ? (net/base)*100 : 0;
     const holdMs = holdMsBetween(state.entryDt||dt, dt) ?? 0;
@@ -3329,12 +3332,18 @@ function drawChart(cfg){
   ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=1;
   for(let g=0;g<=4;g++){ const y=priceTop+priceH*g/4; ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(W-right,y); ctx.stroke(); const pv=maxP-(maxP-minP)*g/4; ctx.fillStyle='#0f172a'; ctx.font='bold 12px Segoe UI,Arial'; if(state.reversed){ ctx.textAlign='right'; ctx.fillText(fmtPrice(pv), left-4, y+4); } else { ctx.textAlign='left'; ctx.fillText(fmtPrice(pv), W-right+4, y+4); } ctx.textAlign='left'; }
 
-  // Зоны SL/TP от цены входа и безубытка с учётом двойной комиссии (покупка + продажа):
-  // от входа до безубытка — очень бледный розовый (одна только комиссия),
-  // от входа до SL — розовый (реальный убыток), от безубытка до TP — бледно-зелёный (чистый профиль).
-  // При перетаскивании линии через границу зона автоматически меняет оттенок.
-  // Каждая из зон заливается один раз, чтобы при SL/TP на одной стороне не было двойного оттенка.
-  const breakeven=signalBreakevenPrice();
+  // Зоны от цены входа и безубытка с учётом ДВОЙНОЙ комиссии (покупка + продажа 1 штуки):
+  // безубыток = цена, при закрытии по которой чистая П/У равна 0 после комиссии входа и выхода.
+  // Бледно-розовый коридор вход ↔ безубыток (ширина = 2 комиссии) показывается при открытой позиции
+  // ВСЕГДА, даже если SL/TP не заданы; от входа до SL — насыщенный розовый (реальный убыток),
+  // от безубытка до TP — бледно-зелёный (чистый профиль).
+  const breakeven=!cfg ? signalBreakevenPrice() : null;
+  if(!cfg && state.position!=='flat' && state.entryPrice!=null && breakeven!=null){
+    const yBe=yPrice(breakeven), yEntry=yPrice(state.entryPrice);
+    const paleTop=Math.max(priceTop, Math.min(priceBottom, Math.min(yBe,yEntry)));
+    const paleBot=Math.min(priceBottom, Math.max(priceTop, Math.max(yBe,yEntry)));
+    if(paleBot>paleTop){ ctx.fillStyle='rgba(251,113,133,0.06)'; ctx.fillRect(left,paleTop,cw,paleBot-paleTop); }
+  }
   if(signalLevels.length && breakeven!=null){
     const yBe=yPrice(breakeven), dir=state.position==='long'?1:-1;
     const yEntry=state.entryPrice!=null ? yPrice(state.entryPrice) : yBe;
@@ -3349,9 +3358,6 @@ function drawChart(cfg){
       if(isProfit){ profTop=Math.min(profTop,y0); profBot=Math.max(profBot,y1); }
       else if(isRealLoss){ lossTop=Math.min(lossTop,y0); lossBot=Math.max(lossBot,y1); }
     }
-    const paleTop=Math.max(priceTop, Math.min(priceBottom, Math.min(yBe,yEntry)));
-    const paleBot=Math.min(priceBottom, Math.max(priceTop, Math.max(yBe,yEntry)));
-    if(paleBot>paleTop){ ctx.fillStyle='rgba(251,113,133,0.06)'; ctx.fillRect(left,paleTop,cw,paleBot-paleTop); }
     if(profBot>profTop){ ctx.fillStyle='rgba(34,197,94,0.13)'; ctx.fillRect(left,profTop,cw,profBot-profTop); }
     if(lossBot>lossTop){ ctx.fillStyle='rgba(251,113,133,0.14)'; ctx.fillRect(left,lossTop,cw,lossBot-lossTop); }
   }
@@ -3406,8 +3412,50 @@ function drawChart(cfg){
     }
   }
 
-  // entry line
-  if(!cfg && state.position!=='flat' && state.entryPrice!=null){ ctx.strokeStyle=state.position==='long'?'#16a34a':'#dc2626'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(left,yPrice(state.entryPrice)); ctx.lineTo(W-right,yPrice(state.entryPrice)); ctx.stroke(); ctx.setLineDash([]); }
+  // Линия входа (более жирная пунктирная, синяя) + линия безубытка с двойной комиссией
+  // (тонкая короткая пунктирная, оранжевая): цена, по которой закрытие 1 штуки, купленной/проданной
+  // по цене входа, даст нулевой финрез после комиссии покупки и комиссии продажи.
+  if(!cfg && state.position!=='flat' && state.entryPrice!=null){
+    const entry=+state.entryPrice, dir=state.position==='long'?1:-1;
+    const yEntryLine=yPrice(entry);
+    ctx.save();
+    ctx.strokeStyle='#1d4ed8'; ctx.lineWidth=2.2; ctx.setLineDash([7,4]);
+    ctx.beginPath(); ctx.moveTo(left,yEntryLine); ctx.lineTo(W-right,yEntryLine); ctx.stroke();
+    ctx.setLineDash([]);
+    const be=signalBreakevenPrice();
+    let yBeLine=null;
+    if(be!=null){
+      yBeLine=yPrice(be);
+      const yBeCrisp=Math.round(yBeLine)+0.5; // 1px без размытия по полупикселю
+      ctx.strokeStyle='#d97706'; ctx.lineWidth=1; ctx.setLineDash([2,3]);
+      ctx.beginPath(); ctx.moveTo(left,yBeCrisp); ctx.lineTo(W-right,yBeCrisp); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Подписи справа внутри графика: слева метки SL/TP, справа за графиком — последняя цена.
+    const tag=(text,y,color,bg)=>{
+      ctx.font='bold 10px Segoe UI,Arial';
+      const bw=ctx.measureText(text).width+10, bh=16;
+      const by=Math.max(priceTop+2, Math.min(priceBottom-bh-2, y-bh/2));
+      const bx=W-right-6-bw;
+      ctx.fillStyle=bg; ctx.strokeStyle=color; ctx.lineWidth=1;
+      if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,4); ctx.fill(); ctx.stroke(); }
+      else { ctx.fillRect(bx,by,bw,bh); ctx.strokeRect(bx,by,bw,bh); }
+      ctx.fillStyle=color; ctx.textAlign='left'; ctx.textBaseline='middle';
+      ctx.fillText(text, bx+5, by+bh/2);
+    };
+    let yEntryTag=yEntryLine, yBeTag=yBeLine;
+    if(yBeTag!=null && Math.abs(yEntryTag-yBeTag)<18){
+      // При малой комиссии линии почти совпадают — разводим только подписи, не линии.
+      if(yEntryTag<=yBeTag){ yEntryTag=Math.max(priceTop+8, yEntryTag-9); yBeTag=Math.min(priceBottom-8, yBeTag+9); }
+      else { yEntryTag=Math.min(priceBottom-8, yEntryTag+9); yBeTag=Math.max(priceTop+8, yBeTag-9); }
+    }
+    tag('Вход '+fmtPrice(entry), yEntryTag, '#1d4ed8', 'rgba(239,246,255,0.96)');
+    if(be!=null && yBeTag!=null){
+      const shiftPct=(be-entry)/entry*100*dir;
+      tag('0% '+fmtPrice(be)+' (+'+shiftPct.toFixed(2)+'% 2×ком.)', yBeTag, '#b45309', 'rgba(255,251,235,0.96)');
+    }
+    ctx.restore();
+  }
 
   // Линии SL/TP с метками цены срабатывания (тянутся vertically мышью/пальцем).
   // В метке есть маленькая галочка Trail: тап по галочке/слову Trail включает/выключает трейл,

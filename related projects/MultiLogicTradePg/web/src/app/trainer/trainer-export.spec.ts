@@ -1311,6 +1311,25 @@ describe('trainer-export', () => {
     return count;
   }
 
+  // Пиксели цвета пунктирной линии по заданной цене (вне подписей слева/справа).
+  function countLinePixels(win: any, price: number, rgb: [number, number, number]): number {
+    const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d')!;
+    const dpr = win.devicePixelRatio || 1;
+    const g = win.eval('chartGeom');
+    const y = Math.round(yForPrice(win, price) * dpr);
+    const x0 = Math.round((g.left + 100) * dpr);
+    const w = Math.max(1, Math.round((g.cw - 130) * dpr));
+    let count = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      const data = ctx.getImageData(x0, y + dy, w, 1).data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - rgb[0]) <= 6 && Math.abs(data[i + 1] - rgb[1]) <= 6 && Math.abs(data[i + 2] - rgb[2]) <= 6) count++;
+      }
+    }
+    return count;
+  }
+
   it('defaults SL to 1% and TP to 3% with auto-close enabled', async () => {
     const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
     try {
@@ -1568,6 +1587,61 @@ describe('trainer-export', () => {
         expect(countZonePixels(win, (entry + be) / 2, 'pale')).toBeGreaterThan(20);
         expect(countZonePixels(win, (entry + sl) / 2, 'pink')).toBeGreaterThan(20);
         expect(countZonePixels(win, side === 'long' ? (be + tp) / 2 : (tp + be) / 2, 'green')).toBeGreaterThan(20);
+      } finally {
+        iframe.remove();
+      }
+    }
+  });
+
+  it('deducts both buy and sell commissions in trainer financial result (long and short)', async () => {
+    for (const side of ['long', 'short'] as const) {
+      const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ commissionPct: 0.5 })));
+      try {
+        win.eval(`state.visibleCount=30; state.playIndex=30; render(); executeOrder("${side}","open",curDt(),curPrice(),1);`);
+        const entry = win.eval('state.entryPrice') as number;
+        const qty = win.eval('state.qty') as number;
+        const entryComm = win.eval('state.entryCommission') as number;
+        const c = 0.005;
+        expect(entryComm).toBeCloseTo(entry * qty * c, 6);
+
+        // Цена безубытка с двойной комиссией даёт нулевой финрез при закрытии 1 штуки
+        const be = win.eval('signalBreakevenPrice()') as number;
+        expect(be).toBeCloseTo(side === 'long' ? entry * (1 + c) / (1 - c) : entry * (1 - c) / (1 + c), 6);
+        win.candles()[29][4] = be;
+        expect(win.unrealizedMoney()).toBeCloseTo(0, 6);
+
+        const exitPrice = side === 'long' ? entry * 1.02 : entry * 0.98;
+        const gross = (exitPrice - entry) * (side === 'long' ? 1 : -1) * qty;
+        const expectedNet = gross - entryComm - exitPrice * qty * c;
+        win.candles()[29][4] = exitPrice;
+        win.render();
+        expect(win.unrealizedMoney()).toBeCloseTo(expectedNet, 5);
+        expect(win.document.getElementById('curPnlValue')!.textContent).toBe(win.fmtMoney(expectedNet));
+        win.executeOrder(side, 'close', '2026-01-01 02:30:00', exitPrice, 1);
+        expect(win.eval('state.trades[0].pnlMoney')).toBeCloseTo(expectedNet, 5);
+      } finally {
+        iframe.remove();
+      }
+    }
+  });
+
+  it('shows the double-commission pale band and entry/breakeven dashed lines even without SL/TP', async () => {
+    for (const side of ['long', 'short'] as const) {
+      const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({
+        commissionPct: 0.5, signalSlAuto: false, signalTpAuto: false,
+      })));
+      try {
+        win.eval(`state.visibleCount=30; state.playIndex=30; render(); executeOrder("${side}","open",curDt(),curPrice(),1); state.visibleCount=60; state.playIndex=60; render();`);
+        expect(win.eval('activeSignalLevels().length')).toBe(0);
+        const entry = win.eval('state.entryPrice') as number;
+        const be = win.eval('signalBreakevenPrice()') as number;
+        const c = 0.005;
+        expect(be).toBeCloseTo(side === 'long' ? entry * (1 + c) / (1 - c) : entry * (1 - c) / (1 + c), 6);
+        // Коридор вход ↔ безубыток = двойная комиссия, рисуется без линий SL/TP
+        expect(countZonePixels(win, (entry + be) / 2, 'pale')).toBeGreaterThan(20);
+        // Жирная синяя пунктирная линия входа и тонкая оранжевая линия безубытка
+        expect(countLinePixels(win, entry, [29, 78, 216])).toBeGreaterThan(10);
+        expect(countLinePixels(win, be, [217, 119, 6])).toBeGreaterThan(5);
       } finally {
         iframe.remove();
       }
