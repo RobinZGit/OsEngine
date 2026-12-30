@@ -27,8 +27,29 @@
     </div>
   </header>
 
-  @if (loadError) {
+  @if (pgDisconnected) {
+    <div class="pg-down-banner" role="alert">
+      <div class="pg-down-main">
+        <span class="pg-down-icon">✖</span>
+        <div class="pg-down-text">
+          <div class="pg-down-title">НЕТ ПОДКЛЮЧЕНИЯ К PostgreSQL</div>
+          <div class="pg-down-detail">
+            Мониторинг, журнал ошибок и торговля недоступны. Запустите службу PostgreSQL
+            или проверьте порт и пароль пользователя <code>postgres</code> (по умолчанию <code>111</code>).
+            @if (loadError) { <span class="pg-down-loaderror">{{ loadError }}</span> }
+            @if (pgConnectSuccess) { <span class="pg-down-ok">{{ pgConnectSuccess }}</span> }
+          </div>
+        </div>
+      </div>
+      <button type="button" class="pg-connect-btn" [disabled]="pgConnectRunning" (click)="openPgConnect()">
+        Попробовать подключиться
+      </button>
+    </div>
+  } @else if (loadError) {
     <p class="mon-error">{{ loadError }}</p>
+    @if (pgConnectSuccess) {
+      <p class="pg-down-ok-inline">{{ pgConnectSuccess }}</p>
+    }
   }
 
   <section class="ping-bar">
@@ -320,4 +341,37 @@
       </tbody>
     </table>
   </section>
+
+  @if (pgConnectOpen) {
+    <div class="pg-modal-backdrop" (click)="closePgConnect()">
+      <div class="pg-modal" role="dialog" aria-label="Подключение к PostgreSQL" (click)="$event.stopPropagation()">
+        <h3>Подключение к PostgreSQL</h3>
+        <p class="pg-modal-hint">
+          Проверит службу PostgreSQL и порты из <code>api\.env</code>, 5432, 5433–5440,
+          при необходимости запустит службу, обновит <code>api\.env</code> и подключит API без перезапуска.
+        </p>
+        <label class="pg-modal-field">
+          Пароль пользователя <code>postgres</code> (по умолчанию <code>111</code>)
+          <input type="password" name="pgPassword" [(ngModel)]="pgPassword" autocomplete="off"
+                 (keyup.enter)="submitPgConnect()" />
+        </label>
+        <label class="pg-modal-field">
+          Порт (необязательно; пусто = авто-поиск 5432 / 5433–5440)
+          <input type="text" name="pgPort" [(ngModel)]="pgPort" placeholder="авто"
+                 (keyup.enter)="submitPgConnect()" />
+        </label>
+        @if (pgConnectError) {
+          <p class="pg-modal-error" role="alert">{{ pgConnectError }}</p>
+        }
+        <div class="pg-modal-actions">
+          <button type="button" class="pg-connect-btn" [disabled]="pgConnectRunning" (click)="submitPgConnect()">
+            {{ pgConnectRunning ? 'Проверяем…' : 'Подключиться' }}
+          </button>
+          <button type="button" class="pg-modal-cancel" [disabled]="pgConnectRunning" (click)="closePgConnect()">
+            Отмена
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 </div>

@@ -45,6 +45,13 @@ export class MonitoringComponent implements OnInit, OnDestroy {
   pingRunning = false;
   pingResult: PingResult | null = null;
   pingError: string | null = null;
+  /** Яркая плашка «Нет подключения к PostgreSQL» + кнопка восстановления связи. */
+  pgConnectOpen = false;
+  pgConnectRunning = false;
+  pgPassword = '111';
+  pgPort = '';
+  pgConnectError: string | null = null;
+  pgConnectSuccess: string | null = null;
   /** #1083: логики с большой задержкой исполнения. */
   delayAlerts: DelayAlertRow[] = [];
   readonly delayThresholdSec = 30;
@@ -86,6 +93,13 @@ export class MonitoringComponent implements OnInit, OnDestroy {
     if (this.loadError) return 'Нет связи с API';
     if (this.levelFilter) return 'Ошибок этого уровня нет';
     return 'Ошибок за последние сутки нет';
+  }
+
+  /** Нет связи с БД: либо мониторинг не загрузился, либо Пинг показал сбой PostgreSQL. */
+  get pgDisconnected(): boolean {
+    if (this.loadError) return true;
+    const pg = this.pingResult?.checks?.find((c) => c.key === 'postgresql');
+    return !!pg && !pg.ok;
   }
 
   /** Последняя критичная (error/fatal) ошибка — для заголовка страницы. */
@@ -139,6 +153,43 @@ export class MonitoringComponent implements OnInit, OnDestroy {
 
   pingCheckClass(ok: boolean): string {
     return ok ? 'ping-ok' : 'ping-fail';
+  }
+
+  /** Открыть диалог ввода пароля PostgreSQL (по умолчанию 111). */
+  openPgConnect(): void {
+    this.pgConnectError = null;
+    this.pgConnectOpen = true;
+  }
+
+  closePgConnect(): void {
+    if (this.pgConnectRunning) return;
+    this.pgConnectOpen = false;
+  }
+
+  /** «Попробовать подключиться»: запуск службы/поиск порта/проверка пароля на API. */
+  submitPgConnect(): void {
+    if (this.pgConnectRunning) return;
+    this.pgConnectRunning = true;
+    this.pgConnectError = null;
+    this.pgConnectSuccess = null;
+    const port = this.pgPort.trim() ? Number(this.pgPort.trim()) : undefined;
+    this.monitoring.connectPostgres(this.pgPassword, port).subscribe({
+      next: (res) => {
+        this.pgConnectRunning = false;
+        this.pgConnectOpen = false;
+        this.pgConnectSuccess =
+          `Подключение к PostgreSQL восстановлено: ${res.host || 'localhost'}:${res.port ?? '?'}` +
+          (res.serviceStarted ? ' (служба запущена)' : '') +
+          (res.envUpdated ? ', api\\.env обновлён' : '');
+        this.load(true);
+        this.runPing();
+        this.monitoring.notifyRefresh();
+      },
+      error: (err) => {
+        this.pgConnectRunning = false;
+        this.pgConnectError = apiErrorMessage(this.appConfig.apiUrl, err);
+      },
+    });
   }
 
   hangKindLabel(kind: string): string {

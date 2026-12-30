@@ -80,6 +80,31 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+/**
+ * Кнопка «Попробовать подключиться» в мониторинге: проверяет службу и порты
+ * локальной PostgreSQL с введённым паролем (по умолчанию 111), запускает службу,
+ * обновляет api\.env и подменяет пул API. Только localhost, пароль не возвращается.
+ */
+app.post('/api/settings/postgres-connect', async (req, res) => {
+  const ip = String(req.socket?.remoteAddress || req.ip || '');
+  if (!(ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.endsWith('127.0.0.1'))) {
+    res.status(403).json({ ok: false, error: 'Only localhost may reconnect PostgreSQL' });
+    return;
+  }
+  try {
+    const { connectPostgres } = require('../lib/pg-connection');
+    const result = await connectPostgres(pool, {
+      password: req.body?.password,
+      port: req.body?.port,
+    });
+    res.json(result);
+  } catch (err) {
+    const status = err.status || 500;
+    if (status >= 500) console.error('POST /api/settings/postgres-connect:', err.message);
+    res.status(status).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/settings/tbank-token', async (req, res) => {
   const validate = req.query.validate === '1' || req.query.validate === 'true';
   try {

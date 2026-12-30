@@ -142,6 +142,20 @@ export interface PingResult {
   checks: PingCheck[];
 }
 
+/** Итог восстановления подключения к PostgreSQL (POST /api/settings/postgres-connect). */
+export interface PgConnectResult {
+  ok: boolean;
+  host?: string;
+  port?: number;
+  database?: string;
+  databaseExists?: boolean;
+  serviceStarted?: boolean;
+  envUpdated?: boolean;
+  checkedPorts?: number[];
+  lastError?: string;
+  error?: string;
+}
+
 /**
  * Короткий текст последней ошибки для заголовка/вкладки: «HTTP 502: POST /api/prices/refresh».
  * Код (HTTP-статус или технический код) + обрезанное сообщение без хвоста «→ HTTP xxx».
@@ -228,6 +242,17 @@ export class MonitoringService {
    */
   ping(): Observable<PingResult> {
     return this.http.post<PingResult>(`${this.appConfig.apiUrl}/monitoring/ping`, {});
+  }
+
+  /**
+   * Кнопка «Попробовать подключиться»: проверяет/запускает PostgreSQL,
+   * обновляет api\.env и подключает пул API с введённым паролем (по умолчанию 111).
+   */
+  connectPostgres(password: string, port?: number): Observable<PgConnectResult> {
+    return this.http.post<PgConnectResult>(
+      `${this.appConfig.apiUrl}/settings/postgres-connect`,
+      { password, ...(port ? { port } : {}) }
+    );
   }
 
   /** #1083: логики с большой задержкой исполнения (порог 30 сек). */

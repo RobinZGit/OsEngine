@@ -54,6 +54,7 @@ describe('MonitoringComponent (#989)', () => {
     getSessions: jasmine.Spy;
     terminateSession: jasmine.Spy;
     ping: jasmine.Spy;
+    connectPostgres: jasmine.Spy;
     notifyRefresh: jasmine.Spy;
   };
 
@@ -77,7 +78,10 @@ describe('MonitoringComponent (#989)', () => {
       terminateSession: jasmine
         .createSpy('terminateSession')
         .and.callFake(() => of({ ok: true, pid: 1, terminated: true })),
-      ping: jasmine.createSpy('ping'),
+      ping: jasmine.createSpy('ping').and.returnValue(
+        of({ ok: true, checkedAt: new Date().toISOString(), checks: [] })
+      ),
+      connectPostgres: jasmine.createSpy('connectPostgres'),
       notifyRefresh: jasmine.createSpy('notifyRefresh'),
     };
 
@@ -219,5 +223,63 @@ describe('MonitoringComponent (#989)', () => {
     expect(c.pingRunning).toBe(false);
     expect(c.pingError).toBeTruthy();
     expect(c.pingResult).toBeNull();
+  });
+
+  it('при потере связи показывает яркую плашку «НЕТ ПОДКЛЮЧЕНИЯ К PostgreSQL» и кнопку', () => {
+    serviceStub.getErrors.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    const fixture = TestBed.createComponent(MonitoringComponent);
+    fixture.detectChanges();
+
+    const c = fixture.componentInstance;
+    expect(c.pgDisconnected).toBeTrue();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pg-down-banner')).toBeTruthy();
+    expect(el.textContent).toContain('НЕТ ПОДКЛЮЧЕНИЯ К PostgreSQL');
+    const btn = el.querySelector('.pg-connect-btn') as HTMLButtonElement | null;
+    expect(btn?.textContent).toContain('Попробовать подключиться');
+  });
+
+  it('«Попробовать подключиться» запрашивает пароль (по умолчанию 111) и вызывает API', () => {
+    serviceStub.getErrors.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    serviceStub.connectPostgres.and.returnValue(
+      of({ ok: true, host: 'localhost', port: 5432, databaseExists: true, envUpdated: true })
+    );
+    const fixture = TestBed.createComponent(MonitoringComponent);
+    fixture.detectChanges();
+
+    const c = fixture.componentInstance;
+    expect(c.pgPassword).toBe('111');
+    c.openPgConnect();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('input[type="password"]')).toBeTruthy();
+    expect(el.textContent).toContain('Подключиться');
+
+    c.submitPgConnect();
+    fixture.detectChanges();
+
+    expect(serviceStub.connectPostgres).toHaveBeenCalledWith('111', undefined);
+    expect(c.pgConnectOpen).toBeFalse();
+    expect(c.pgConnectSuccess).toContain('localhost:5432');
+    expect(serviceStub.notifyRefresh).toHaveBeenCalled();
+  });
+
+  it('ошибка подключения к PostgreSQL отображается в диалоге', () => {
+    serviceStub.connectPostgres.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 503, error: { error: 'ECONNREFUSED' } }))
+    );
+    const fixture = TestBed.createComponent(MonitoringComponent);
+    fixture.detectChanges();
+
+    const c = fixture.componentInstance;
+    c.openPgConnect();
+    c.submitPgConnect();
+    fixture.detectChanges();
+
+    expect(c.pgConnectRunning).toBeFalse();
+    expect(c.pgConnectOpen).toBeTrue();
+    expect(c.pgConnectError).toContain('ECONNREFUSED');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('ECONNREFUSED');
   });
 });

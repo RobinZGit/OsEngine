@@ -25,7 +25,7 @@ const { ensureTbankTls } = require('./lib/tbank-tls');
 
 const express = require('express');
 const cors = require('cors');
-const { Pool } = require('pg');
+const { createSwitchablePool } = require('./lib/pg-connection');
 const { resumeOrphanBacktests, sweepStaleBacktestRuns } = require('./logic-backtest');
 const { startTradeRunner } = require('./trade-runner');
 const { startMaintenanceScheduler } = require('./maintenance-scheduler');
@@ -56,16 +56,9 @@ const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:4200';
 const corsOrigins = corsOrigin.split(',').map((s) => s.trim()).filter(Boolean);
 const allowLocalhost = (origin) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
-const pool = new Pool({
-  host: process.env.PGHOST || 'localhost',
-  port: Number(process.env.PGPORT) || 5432,
-  database: process.env.PGDATABASE || 'multilogictrade',
-  user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD,
-  max: Math.max(10, Math.min(40, Number(process.env.PGPOOL_MAX) || 24)),
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 15_000,
-});
+// Подменяемый пул: позволяет «Попробовать подключиться» в мониторинге сменить
+// порт/пароль PostgreSQL и применить их без перезапуска процесса API.
+const pool = createSwitchablePool();
 
 const ctx = createRouteContext(pool);
 

@@ -416,7 +416,12 @@ export class AppComponent implements OnInit, OnDestroy {
     this.monitoring.getSummary().subscribe({
       next: (s) => this.applyMonitoringSummary(s),
       error: () => {
-        /* API недоступен — оставляем прежнее состояние «света» */
+        // Нет связи с БД/API — зажигаем красный «свет» вкладки «Мониторинг системы»,
+        // чтобы пользователь сразу увидел проблему с любой страницы.
+        this.monitoringCritical = true;
+        this.monitoringWarning = false;
+        this.monitoringText = 'Нет подключения к PostgreSQL';
+        this.monitoringTitle = 'Нет подключения к PostgreSQL — откройте «Мониторинг системы» и нажмите «Попробовать подключиться»';
       },
     });
   }
