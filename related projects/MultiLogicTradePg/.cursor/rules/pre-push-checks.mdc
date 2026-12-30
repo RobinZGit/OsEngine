@@ -1,4 +1,4 @@
-﻿---
+---
 description: Обязательные проверки MultiLogicTradePg перед выкладкой (push/deploy)
 alwaysApply: true
 ---
@@ -12,5 +12,8 @@ alwaysApply: true
    - `npm run test:unit -- --browsers=ChromeHeadlessCI`
 2. Если менялся TS-код — минимум `npx tsc -p tsconfig.app.json --noEmit`.
 3. Не пушить при красных тестах/ошибках компиляции. CI (`.github/workflows/pages.yml`, job `Unit tests (Angular)`) должен оставаться зелёным.
+4. **Обязательно перед каждым push пересобрать оба установщика** (даже если менялся только `api/**`): из `related projects/MultiLogicTradePg` выполнить
+   `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; & ".\installer\build-all-installers.ps1"`.
+   Скрипт сам бампит версию/сборку (`VERSION.txt`, `installer/BUILD_NUMBER`, `installer/windows/version.inc.iss`, `web/src/assets/version.json`) и строит Windows `Setup.exe`/`.ex_` + Linux `tar.gz`. Закоммитить обновлённые версии и дистрибутивы вместе с кодом: установщики пакует исходники `api/` и `web/`, поэтому без пересборки выложенные правки **не попадают** в дистрибутив. Проверить состав (`tar -tzf` для Linux, лог Inno Setup для Windows).
 
 Типовые ловушки: после рефакторинга `trainer` (composed TF / `selectedTfKey` / `onTimeframeChange` / `onTfOptionChange`) обязательно прогонять полный unit suite — там есть регресс-тесты на смену таймфрейма.
