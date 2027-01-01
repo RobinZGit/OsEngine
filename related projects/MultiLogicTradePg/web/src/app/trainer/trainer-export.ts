@@ -22,6 +22,10 @@ export interface ExportSecurityData {
   id: number;
   name: string;
   exchangeName: string;
+  /** Тикер/префикс биржи (для догрузки свежих свечей в standalone). */
+  prefix?: string | null;
+  /** stock|futures|bond|other */
+  kind?: string | null;
   timeframes: Array<{ id: number; tf: string; sec: number }>;
   byTf: Record<string, ExportTfData>;
   defaultTfId: number | null;
@@ -356,13 +360,12 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
         <div class="ml-menu-title">Сигналы</div>
         <div class="ml-menu-row" style="margin-bottom:8px">
           <button class="ml-menu-btn" id="signalTpBtn" onclick="toggleSignalAuto('tp')"><span id="signalTpCheck">☐</span> TP авто</button>
-          <button class="ml-menu-btn signal-trail-on" id="signalTpTrailBtn" onclick="toggleSignalTrail('tp')" title="Трейл TP: подтягивать за ценой только вперёд"><span id="signalTpTrailCheck">☑</span> Трейл</button>
-          <input id="signalTpPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalTpPct ?? 3))}" onchange="setSignalPct('tp',this.value)" style="width:80px;min-height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="TP, %" />
+                    <input id="signalTpPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalTpPct ?? 1))}" onchange="setSignalPct('tp',this.value)" style="width:80px;min-height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="TP, %" />
         </div>
         <div class="ml-menu-row">
           <button class="ml-menu-btn" id="signalSlBtn" onclick="toggleSignalAuto('sl')"><span id="signalSlCheck">☐</span> SL авто</button>
           <button class="ml-menu-btn signal-trail-on" id="signalSlTrailBtn" onclick="toggleSignalTrail('sl')" title="Трейл SL: подтягивать за ценой только вперёд"><span id="signalSlTrailCheck">☑</span> Трейл</button>
-          <input id="signalSlPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalSlPct ?? 1))}" onchange="setSignalPct('sl',this.value)" style="width:80px;min-height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="SL, %" />
+          <input id="signalSlPctInp" type="number" step="0.1" min="0" value="${esc(String(data.defaults.signalSlPct ?? 0.5))}" onchange="setSignalPct('sl',this.value)" style="width:80px;min-height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px" title="SL, %" />
         </div>
       </div>
       <div class="ml-menu-section">
@@ -488,12 +491,17 @@ const state={
   delaySec: Math.max(0,+DATA.defaults.executionDelaySec||0),
   depositFraction: (+DATA.defaults.depositFraction > 0 ? +DATA.defaults.depositFraction : 0.1),
   nominalDeposit: 1000000,
-  signalTpPct: DATA.defaults.signalTpPct==null ? 3 : Math.max(0, +DATA.defaults.signalTpPct || 0),
-  signalSlPct: DATA.defaults.signalSlPct==null ? 1 : Math.max(0, +DATA.defaults.signalSlPct || 0),
+  signalTpPct: DATA.defaults.signalTpPct==null ? 1 : Math.max(0, +DATA.defaults.signalTpPct || 0),
+  signalSlPct: DATA.defaults.signalSlPct==null ? 0.5 : Math.max(0, +DATA.defaults.signalSlPct || 0),
+  // Дефолтные % из настроек: активные % сбрасываются к ним при открытии/закрытии позиции.
+  // Ручное перетаскивание SL/TP меняет активный %, а трейл удерживает его до закрытия/нового открытия.
+  signalTpPctSetting: DATA.defaults.signalTpPct==null ? 1 : Math.max(0, +DATA.defaults.signalTpPct || 0),
+  signalSlPctSetting: DATA.defaults.signalSlPct==null ? 0.5 : Math.max(0, +DATA.defaults.signalSlPct || 0),
   signalTpAuto: DATA.defaults.signalTpAuto!==false,
   signalSlAuto: DATA.defaults.signalSlAuto!==false,
-  signalTpTrail: DATA.defaults.signalTpTrail!==false,
+  signalTpTrail: false, // TP trail disabled by design
   signalSlTrail: DATA.defaults.signalSlTrail!==false,
+  latestRefreshBusy: false,
   playing:false, started:false, finished:false, timer:null,
   playIndex:0, visibleCount:0,
   playbackStartDt: null,
@@ -2365,12 +2373,10 @@ function activeSignalLevels(){
 function chartYForPrice(p){ return chartGeom.priceTop + (chartGeom.maxP-p)/(chartGeom.maxP-chartGeom.minP)*chartGeom.priceH; }
 function chartPriceForY(y){ return chartGeom.maxP - (y-chartGeom.priceTop)/chartGeom.priceH*(chartGeom.maxP-chartGeom.minP); }
 function hitSignalTrailBox(x,y){
-  for(const kind of ['tp','sl']){
-    const b=signalLabelBoxes[kind];
-    if(!b) continue;
-    const cb=b.checkBox || b;
-    if(x>=cb.x && x<=cb.x+cb.w && y>=cb.y && y<=cb.y+cb.h) return kind;
-  }
+  const b=signalLabelBoxes['sl'];
+  if(!b || !b.checkBox) return null;
+  const cb=b.checkBox;
+  if(x>=cb.x && x<=cb.x+cb.w && y>=cb.y && y<=cb.y+cb.h) return 'sl';
   return null;
 }
 function hitSignalLine(y){
@@ -2451,8 +2457,7 @@ function onChartPointerMove(e){
     if(Number.isFinite(price) && price>0){
       // Ручное перетаскивание задаёт только цену линии: проценты авто-SL/TP не меняются,
       // иначе следующая позиция откроется со слишком тесным SL и сразу закроется.
-      if(signalDrag.kind==='sl'){ state.stopPrice=price; state.stopPriceManual=true; }
-      else if(signalDrag.kind==='tp'){ state.takePrice=price; state.takePriceManual=true; }
+      applyManualSignalDrag(signalDrag.kind, price);
       maybeAutoCloseBySignal();
       if(state.position==='flat'){
         signalDrag.active=false; signalDrag.kind=null;
@@ -2756,10 +2761,11 @@ function toggleSignalAuto(kind){
   render();
 }
 function toggleSignalTrail(kind){
-  if(kind==='tp') state.signalTpTrail=!state.signalTpTrail;
-  else if(kind==='sl') state.signalSlTrail=!state.signalSlTrail;
-  else return;
-  // Включая трейл, подтягиваем уровень к текущей цене только вперёд (никогда назад).
+  // TP trail disabled by design (no UI, no trailing logic).
+  if(kind==='tp'){ state.signalTpTrail=false; return; }
+  if(kind!=='sl') return;
+  state.signalSlTrail=!state.signalSlTrail;
+  // Turning trail on pulls level forward only.
   trailSignalLevels(state.battleMode ? (state.battleLastPrice || curPrice()) : curPrice());
   render();
 }
@@ -2767,20 +2773,113 @@ function toggleSignalTrail(kind){
 function startTimer(){ stopTimer(); state.timer=setInterval(tick, state.speedMs); }
 function stopTimer(){ if(state.timer){ clearInterval(state.timer); state.timer=null; } }
 
+function moexIntervalForSec(tfSec){
+  const s=Math.max(1, Math.round(+tfSec||60));
+  if(s<=60) return 1;
+  if(s<=600) return 10;
+  if(s<=3600) return 60;
+  if(s<=86400) return 24;
+  if(s<=604800) return 7;
+  if(s<=2678400) return 31;
+  return 60;
+}
+function moexBoardForSec(sec){
+  const kind=String((sec&&sec.kind)||'').toLowerCase();
+  if(kind==='futures') return {engine:'futures', market:'forts', board:'RFUD'};
+  if(kind==='bond') return {engine:'stock', market:'bonds', board:'TQCB'};
+  return {engine:'stock', market:'shares', board:'TQBR'};
+}
+async function refreshLatestCandlesForCurrentTf(){
+  if(state.battleMode || state.latestRefreshBusy) return 0;
+  const sec = (typeof secData==='function' ? secData() : null);
+  // В составном ТФ (M5 из M1) догружаем базовый ТФ.
+  const useComposed = (typeof isComposedMode==='function') && isComposedMode();
+  const t = useComposed
+    ? (sec && state.baseTfId ? (sec.byTf[String(state.baseTfId)] || null) : null)
+    : ((typeof tfData==='function' ? tfData() : null));
+  const tfSec = useComposed ? Math.max(60, +state.composedBaseSec || 60) : Math.max(60, +(t && t.sec) || 60);
+  if(!sec || !t) return 0;
+  const prefix = String(sec.prefix||'').trim();
+  if(!prefix) return 0;
+  const exch = String(sec.exchangeName||'').toUpperCase();
+  if(exch && !exch.includes('MOEX')) return 0;
+  const cArr = Array.isArray(t.candles) ? t.candles : [];
+  const last = cArr.length ? cArr[cArr.length-1] : null;
+  const lastDtStr = last && last[0] ? String(last[0]).replace(' ','T') : null;
+  const lastDt = lastDtStr ? new Date(lastDtStr.length===19 ? lastDtStr+'Z' : lastDtStr) : null;
+  if(!lastDt || !Number.isFinite(lastDt.getTime())) return 0;
+  // Догружаем свечи от последней имеющейся до текущего момента.
+  const from = new Date(lastDt.getTime() - tfSec*1000);
+  const till = new Date(Date.now() + 24*3600*1000);
+  const interval = moexIntervalForSec(tfSec);
+  const bm = moexBoardForSec(sec);
+  state.latestRefreshBusy = true;
+  try {
+    let start = 0;
+    const byDt = new Map();
+    for(const r of cArr){ if(r && r[0]) byDt.set(String(r[0]), r); }
+    for(let guard=0; guard<20; guard++){
+      const u = 'https://iss.moex.com/iss/engines/' + bm.engine + '/markets/' + bm.market + '/boards/' + bm.board + '/securities/' + encodeURIComponent(prefix) + '/candles.json?from=' + encodeURIComponent(from.toISOString().slice(0,10)) + '&till=' + encodeURIComponent(till.toISOString().slice(0,10)) + '&interval=' + interval + '&start=' + start;
+      const resp = await fetch(u, { cache:'no-store' });
+      if(!resp.ok) break;
+      const j = await resp.json();
+      const cols = (j && j.candles && j.candles.columns) || [];
+      const data = (j && j.candles && j.candles.data) || [];
+      const idx = (name)=>cols.indexOf(name);
+      const iBegin=idx('begin'), iO=idx('open'), iH=idx('high'), iL=idx('low'), iC=idx('close'), iV=idx('volume');
+      if(iBegin<0 || iC<0) break;
+      for(const row of data){
+        const dtRaw = String(row[iBegin]||'').replace('T',' ').slice(0,19);
+        if(!dtRaw) continue;
+        if(dtRaw < String(last[0]).slice(0,19)) continue;
+        const o=+(row[iO]??row[iC]); const h=+(row[iH]??row[iC]); const l=+(row[iL]??row[iC]); const c=+(row[iC]); const v=Math.max(0, +(row[iV]??0)||0);
+        if(!Number.isFinite(c) || c<=0) continue;
+        byDt.set(dtRaw, [dtRaw,o,h,l,c,v]);
+      }
+      if(!Array.isArray(data) || data.length < 500) break;
+      start += data.length;
+    }
+    const merged = Array.from(byDt.values()).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+    if(merged.length > cArr.length){
+      t.candles = merged;
+      const tfKey = useComposed ? String(state.baseTfId) : String(state.tfId);
+      if(sec && sec.byTf) sec.byTf[tfKey] = t;
+      if(typeof refreshSecondary === 'function') refreshSecondary();
+      render();
+      return merged.length - cArr.length;
+    }
+    return 0;
+  } catch(_e){
+    return 0;
+  } finally {
+    state.latestRefreshBusy = false;
+  }
+}
+
 function startPause(){
   if(state.battleMode){ return; }
+  const needLatestRefresh = !state.battleMode;
   if(!state.started){
     state.started=true; state.playing=true;
     if(!state.playbackStartDt) state.playbackStartDt = curDt() || (candles()[0] && candles()[0][0]) || null;
-    startTimer(); render(); return;
+    startTimer(); render();
+    if(needLatestRefresh) { void refreshLatestCandlesForCurrentTf().then(n=>{ if(n>0 && state.playing) render(); }).catch(()=>{}); }
+    return;
   }
   if(state.finished){
     resetForTf(); state.started=true; state.playing=true;
     state.playbackStartDt = curDt() || (candles()[0] && candles()[0][0]) || null;
-    startTimer(); render(); return;
+    startTimer(); render();
+    if(needLatestRefresh) { void refreshLatestCandlesForCurrentTf().then(n=>{ if(n>0 && state.playing) render(); }).catch(()=>{}); }
+    return;
   }
   state.playing=!state.playing;
-  if(state.playing) startTimer(); else stopTimer();
+  if(state.playing) {
+    startTimer();
+    if(needLatestRefresh) { void refreshLatestCandlesForCurrentTf().then(n=>{ if(n>0 && state.playing) render(); }).catch(()=>{}); }
+  } else {
+    stopTimer();
+  }
   render();
 }
 
@@ -2872,6 +2971,7 @@ function executeOrder(side,action,dt,price,leverage){
     state.markers.push({idx:Math.max(0,state.visibleCount-1), dt, price, side: state.position==='long'?'sell':'buy', kind:'close', pnlPct});
     state.position='flat'; state.entryPrice=null; state.entryIdx=null; state.entryWallMs=null; state.entryDt=null; state.qty=1; state.entryCommission=0;
     state.stopPrice=null; state.takePrice=null; state.stopPriceManual=false; state.takePriceManual=false;
+    resetSignalPctsToSettings();
     state.pending=null;
     signalDrag.active=false; signalDrag.pointerId=-1; signalDrag.kind=null;
     state.lastPnlMoney=net; state.lastPnlPct=pnlPct;
@@ -2882,6 +2982,7 @@ function executeOrder(side,action,dt,price,leverage){
     const qty=Math.max(1, Math.floor((state.nominalDeposit * frac) / price)); const comm=commission(price,qty);
     state.position=side; state.entryPrice=price; state.entryIdx=state.visibleCount-1; state.entryWallMs=Date.now(); state.qty=qty; state.entryCommission=comm; state.entryDt=dt;
     state.stopPriceManual=false; state.takePriceManual=false;
+    resetSignalPctsToSettings();
     syncSignalLevels();
     state.markers.push({idx:Math.max(0,state.visibleCount-1), dt, price, side: side==='long'?'buy':'sell', kind:'open'});
     state.lastPnlMoney=null; state.lastPnlPct=null;
@@ -3022,12 +3123,8 @@ function trailSignalLevels(price){
       state.stopPrice=cand; changed=true;
     }
   }
-  if(state.signalTpAuto && state.signalTpTrail && state.signalTpPct>0){
-    const cand=signalTrailPrice(state.signalTpPct, p);
-    if(cand!=null && cand>0 && (state.takePrice==null || dir*(cand-state.takePrice)>1e-9)){
-      state.takePrice=cand; changed=true;
-    }
-  }
+  // TP trail отключён намеренно: TP фиксируется по сохранённому %/ручной цене.
+  // (state.signalTpTrail игнорируется)
   return changed;
 }
 // Цены SL/TP пересчитываются при открытии позиции, изменении %, комиссии или авто-флагов.
@@ -3038,22 +3135,30 @@ function syncSignalLevels(){
   if(state.position==='flat' || state.entryPrice==null){
     state.stopPrice=null; state.takePrice=null; state.stopPriceManual=false; state.takePriceManual=false; return;
   }
-  // Если линию перетащили вручную, не перезаписываем её при каждом render/изменении комиссии.
+  const samePos = prevPos===state.position && prevEntry===state.entryPrice;
+  const dir=state.position==='long'?1:-1;
+
   if(!state.stopPriceManual){
-    const sl = state.signalSlAuto && state.signalSlPct>0 ? signalLimitPrice(-state.signalSlPct) : null;
-    state.stopPrice = (sl!=null && Number.isFinite(sl) && sl>0) ? sl : null;
+    if(samePos && state.signalSlTrail && prevSl!=null && state.signalSlPct>0){
+      // Трейл/ручной drag: сохраняем текущий уровень и %; движение только вперёд делает trailSignalLevels().
+      state.stopPrice = prevSl;
+    } else {
+      const sl = state.signalSlAuto && state.signalSlPct>0 ? signalLimitPrice(-state.signalSlPct) : null;
+      state.stopPrice = (sl!=null && Number.isFinite(sl) && sl>0) ? sl : null;
+    }
   }
   if(!state.takePriceManual){
-    const tp = state.signalTpAuto && state.signalTpPct>0 ? signalLimitPrice(state.signalTpPct) : null;
-    state.takePrice = (tp!=null && Number.isFinite(tp) && tp>0) ? tp : null;
+    if(false && samePos && state.signalTpTrail && prevTp!=null && state.signalTpPct>0){
+      state.takePrice = prevTp;
+    } else {
+      const tp = state.signalTpAuto && state.signalTpPct>0 ? signalLimitPrice(state.signalTpPct) : null;
+      state.takePrice = (tp!=null && Number.isFinite(tp) && tp>0) ? tp : null;
+    }
   }
-  // При трейле пересчёт от цены входа (например, опрос счёта в боевом режиме)
-  // не должен откатывать уже подтянутые вперёд уровни назад.
-  const samePos = prevPos===state.position && prevEntry===state.entryPrice;
+  // Страховка: не откатывать назад.
   if(samePos){
-    const dir=state.position==='long'?1:-1;
     if(state.signalSlTrail && !state.stopPriceManual && prevSl!=null && state.stopPrice!=null && dir*(prevSl-state.stopPrice)>1e-9) state.stopPrice=prevSl;
-    if(state.signalTpTrail && !state.takePriceManual && prevTp!=null && state.takePrice!=null && dir*(prevTp-state.takePrice)>1e-9) state.takePrice=prevTp;
+    // TP trail disabled: no forward-only trail lock.
   }
 }
 function signalPctFromPrice(price){
@@ -3064,10 +3169,36 @@ function signalPctFromPrice(price){
   if(Math.abs(denom)<1e-12) return null;
   return Math.max(0, Math.abs(((price*denom/entry)-dir-cRate)*100));
 }
+function resetSignalPctsToSettings(){
+  state.signalTpPct = Math.max(0, +state.signalTpPctSetting || 0);
+  state.signalSlPct = Math.max(0, +state.signalSlPctSetting || 0);
+}
+function applyManualSignalDrag(kind, price){
+  if(state.position==='flat' || !Number.isFinite(+price) || !(+price>0)) return;
+  const p=+price;
+  if(state.battleMode){
+    // В бою: ручная цена фиксируется напрямую.
+    if(kind==='sl'){ state.stopPrice = p; state.stopPriceManual = true; }
+    else if(kind==='tp'){ state.takePrice = p; state.takePriceManual = true; }
+    return;
+  }
+  const pct = signalPctFromPrice(p);
+  if(kind==='sl'){
+    if(pct!=null) state.signalSlPct = pct; // ручной drag запоминает %
+    state.stopPrice = p;
+    // При трейле: % сохранён, ручной уровень принят; дальше trailSignalLevels() двигает только вперёд.
+    // При выключенном трейле: фиксируем вручную.
+    state.stopPriceManual = !state.signalSlTrail;
+  } else if(kind==='tp'){
+    if(pct!=null) state.signalTpPct = pct;
+    state.takePrice = p;
+    state.takePriceManual = true; // TP trail отключён: ручная цена фиксируется
+  }
+}
 function setSignalPct(kind, value){
   const v=Math.max(0, +value||0);
-  if(kind==='tp'){ state.signalTpPct=v; state.takePriceManual=false; }
-  else if(kind==='sl'){ state.signalSlPct=v; state.stopPriceManual=false; }
+  if(kind==='tp'){ state.signalTpPct=v; state.signalTpPctSetting=v; state.takePriceManual=false; }
+  else if(kind==='sl'){ state.signalSlPct=v; state.signalSlPctSetting=v; state.stopPriceManual=false; }
   else return;
   syncSignalLevels();
   maybeAutoCloseBySignal();
@@ -3197,8 +3328,7 @@ const startBtn=document.getElementById('startBtn');
   const tpBtn=document.getElementById('signalTpBtn'); const slBtn=document.getElementById('signalSlBtn');
   if(tpBtn){ tpBtn.classList.toggle('active', !!state.signalTpAuto); const c=tpBtn.querySelector('#signalTpCheck') || tpBtn.querySelector('span'); if(c && c.id==='signalTpCheck') c.textContent=state.signalTpAuto?'☑':'☐'; }
   if(slBtn){ slBtn.classList.toggle('active', !!state.signalSlAuto); const c=slBtn.querySelector('#signalSlCheck') || slBtn.querySelector('span'); if(c && c.id==='signalSlCheck') c.textContent=state.signalSlAuto?'☑':'☐'; }
-  const tpTrailBtn=document.getElementById('signalTpTrailBtn'); const slTrailBtn=document.getElementById('signalSlTrailBtn');
-  if(tpTrailBtn){ tpTrailBtn.classList.toggle('signal-trail-on', !!state.signalTpTrail); const c=tpTrailBtn.querySelector('#signalTpTrailCheck'); if(c) c.textContent=state.signalTpTrail?'☑':'☐'; }
+  const slTrailBtn=document.getElementById('signalSlTrailBtn');
   if(slTrailBtn){ slTrailBtn.classList.toggle('signal-trail-on', !!state.signalSlTrail); const c=slTrailBtn.querySelector('#signalSlTrailCheck'); if(c) c.textContent=state.signalSlTrail?'☑':'☐'; }
 
   const tpInp=document.getElementById('signalTpPctInp'); if(tpInp && document.activeElement!==tpInp) tpInp.value=String(state.signalTpPct);
@@ -3465,33 +3595,35 @@ function drawChart(cfg){
     const y=yPrice(lv.price);
     if(y<priceTop-1 || y>priceBottom+1) continue;
     const isSL=lv.kind==='sl';
-    const trailOn = isSL ? !!state.signalSlTrail : !!state.signalTpTrail;
+    const trailOn = isSL ? !!state.signalSlTrail : false; // TP trail disabled
     const color=isSL?'#e11d48':'#15803d';
     ctx.save();
     ctx.strokeStyle=color; ctx.lineWidth=1.6; ctx.setLineDash([6,4]);
     ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(W-right,y); ctx.stroke();
     ctx.setLineDash([]);
-    const prefix=(isSL?'SL ':'TP ')+fmtPrice(lv.price)+'  ';
-    const trailText=(trailOn?'☑':'☐')+' Trail';
+    const prefix=(isSL?'SL ':'TP ')+fmtPrice(lv.price)+(isSL?'  ':'');
+    const trailText=isSL ? ((trailOn?'☑':'☐')+' Trail') : '';
     ctx.font='bold 10px Segoe UI,Arial';
     const prefixW=ctx.measureText(prefix).width;
-    const trailW=ctx.measureText(trailText).width;
-    const bw=prefixW+trailW+16, bh=22;
+    const trailW=isSL ? ctx.measureText(trailText).width : 0;
+    const bw=prefixW+trailW+(isSL?16:12), bh=22;
     const lx=left+6, ly=Math.max(priceTop+2, Math.min(priceBottom-bh-2, y-bh/2));
     ctx.fillStyle=isSL?'rgba(255,241,242,0.96)':'rgba(240,253,244,0.96)';
-    ctx.strokeStyle=trailOn?'#7c3aed':color; ctx.lineWidth=trailOn?1.6:1;
+    ctx.strokeStyle=(isSL && trailOn)?'#7c3aed':color; ctx.lineWidth=(isSL && trailOn)?1.6:1;
     if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(lx,ly,bw,bh,6); ctx.fill(); ctx.stroke(); }
     else { ctx.fillRect(lx,ly,bw,bh); ctx.strokeRect(lx,ly,bw,bh); }
-    // hit-зона галочки Trail: по ней тап переключает трейл, не перетаскивая линию.
-    const cbPad=4;
-    const cb={x:lx+7+prefixW-cbPad,y:ly+2,w:trailW+cbPad*2,h:bh-4};
-    ctx.fillStyle=trailOn?'rgba(124,58,237,.10)':'rgba(148,163,184,.10)';
-    if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(cb.x,cb.y,cb.w,cb.h,4); ctx.fill(); }
-    else { ctx.fillRect(cb.x,cb.y,cb.w,cb.h); }
     ctx.fillStyle=color; ctx.textAlign='left'; ctx.textBaseline='middle';
     ctx.fillText(prefix, lx+8, ly+bh/2);
-    ctx.fillStyle=trailOn?'#6d28d9':'#64748b';
-    ctx.fillText(trailText, lx+8+prefixW, ly+bh/2);
+    let cb=null;
+    if(isSL){
+      const cbPad=4;
+      cb={x:lx+7+prefixW-cbPad,y:ly+2,w:trailW+cbPad*2,h:bh-4};
+      ctx.fillStyle=trailOn?'rgba(124,58,237,.10)':'rgba(148,163,184,.10)';
+      if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(cb.x,cb.y,cb.w,cb.h,4); ctx.fill(); }
+      else { ctx.fillRect(cb.x,cb.y,cb.w,cb.h); }
+      ctx.fillStyle=trailOn?'#6d28d9':'#64748b';
+      ctx.fillText(trailText, lx+8+prefixW, ly+bh/2);
+    }
     signalLabelBoxes[lv.kind]={x:lx,y:ly,w:bw,h:bh,checkBox:cb};
     ctx.restore();
   }

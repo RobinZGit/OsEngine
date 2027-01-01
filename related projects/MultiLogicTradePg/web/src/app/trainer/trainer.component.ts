@@ -28,6 +28,7 @@ interface SecurityOption {
   id: number;
   name: string;
   kind: SecurityKind;
+  prefix: string | null;
 }
 
 interface SecurityGroup {
@@ -82,8 +83,8 @@ export class TrainerComponent implements OnInit, OnDestroy {
   executionDelaySec = 30;
   depositPct = 10;
   speedMs = 1000;
-  signalTpPct = 3;
-  signalSlPct = 1;
+  signalTpPct = 1;
+  signalSlPct = 0.5;
 
   exporting = false;
   exportStatus = '';
@@ -145,7 +146,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
             if (sec?.id == null || seen.has(sec.id)) continue;
             const name = this.cleanSecurityName(sec.name) || this.cleanSecurityName((sec as any).prefix) || `#${sec.id}`;
             seen.add(sec.id);
-            items.push({ id: sec.id, name, kind });
+            items.push({ id: sec.id, name, kind, prefix: (sec as any).prefix ?? null });
           }
           items.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
           byKind.set(kind, items);
@@ -421,8 +422,11 @@ export class TrainerComponent implements OnInit, OnDestroy {
         const tfsMeta = tfs.map(tf => ({ id: tf.id, tf: tf.tf, sec: tf.sec }));
         const usableTfs = includedTfs.length > 0 ? includedTfs : tfsMeta;
         const defaultTfId = this.timeframeId ?? this.timeframes[0]?.id ?? null;
+        const secOpt = this.optionById.get(secId);
         securities.push({
           id: secId, name: secName, exchangeName,
+          prefix: secOpt?.prefix ?? null,
+          kind: secOpt?.kind ?? null,
           timeframes: usableTfs, byTf,
           defaultTfId: usableTfs.some(t => t.id === defaultTfId) ? defaultTfId : (usableTfs[0]?.id ?? null),
         });
@@ -471,7 +475,7 @@ export class TrainerComponent implements OnInit, OnDestroy {
           signalSlPct: Number(this.signalSlPct) || 0,
           signalTpAuto: true,
           signalSlAuto: true,
-          signalTpTrail: true,
+          signalTpTrail: false,
           signalSlTrail: true,
           depositFraction,
         },

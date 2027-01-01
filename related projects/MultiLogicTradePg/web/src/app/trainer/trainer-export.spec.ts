@@ -1330,15 +1330,15 @@ describe('trainer-export', () => {
     return count;
   }
 
-  it('defaults SL to 1% and TP to 3% with auto-close enabled', async () => {
+  it('defaults SL to 0.5% and TP to 1% with auto-close enabled', async () => {
     const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
     try {
-      expect(win.eval('state.signalSlPct')).toBe(1);
-      expect(win.eval('state.signalTpPct')).toBe(3);
+      expect(win.eval('state.signalSlPct')).toBe(0.5);
+      expect(win.eval('state.signalTpPct')).toBe(1);
       expect(win.eval('state.signalSlAuto')).toBeTrue();
       expect(win.eval('state.signalTpAuto')).toBeTrue();
-      expect((win.document.getElementById('signalSlPctInp') as HTMLInputElement).value).toBe('1');
-      expect((win.document.getElementById('signalTpPctInp') as HTMLInputElement).value).toBe('3');
+      expect((win.document.getElementById('signalSlPctInp') as HTMLInputElement).value).toBe('0.5');
+      expect((win.document.getElementById('signalTpPctInp') as HTMLInputElement).value).toBe('1');
     } finally {
       iframe.remove();
     }
@@ -1381,20 +1381,23 @@ describe('trainer-export', () => {
     }
   });
 
-  it('manual SL drag does not overwrite configured SL % for the next position', async () => {
+  it('resets SL/TP percent to defaults on position close and next open (manual drag only changes current position %)', async () => {
     const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
     try {
       win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),8); state.visibleCount=40; render();');
       const price = win.eval('curPrice()') as number;
-      dispatchSignalDrag(win, 'sl', price + 0.3); // SL сработал при перетаскивании
+      dispatchSignalDrag(win, 'sl', price + 0.3); // close by SL after manual drag
       expect(win.eval('state.position')).toBe('flat');
-      expect(win.eval('state.signalSlPct')).toBe(1);
+      // after close percent resets to settings defaults (0.5/1)
+      expect(win.eval('state.signalSlPct')).toBe(0.5);
+      expect(win.eval('state.signalTpPct')).toBe(1);
       win.eval('executeOrder("long","open",curDt(),curPrice(),8);');
       const entry = win.eval('state.entryPrice') as number;
       const sl = win.eval('state.stopPrice') as number;
       expect(win.eval('state.stopPriceManual')).toBeFalse();
+      expect(win.eval('state.signalSlPct')).toBe(0.5);
       expect(sl).toBeLessThan(entry);
-      expect((entry - sl) / entry * 100).toBeCloseTo(1, 0);
+      expect((entry - sl) / entry * 100).toBeCloseTo(0.5, 0);
     } finally {
       iframe.remove();
     }
@@ -1419,81 +1422,74 @@ describe('trainer-export', () => {
     }
   });
 
-  it('enables trail checkboxes for both SL and TP by default', async () => {
+  it('enables SL trail by default and keeps TP trail disabled (no TP trail UI)', async () => {
     const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
     try {
       expect(win.eval('state.signalSlTrail')).toBeTrue();
-      expect(win.eval('state.signalTpTrail')).toBeTrue();
+      expect(win.eval('state.signalTpTrail')).toBeFalse();
       expect((win.document.getElementById('signalSlTrailCheck') as HTMLElement).textContent).toBe('☑');
-      expect((win.document.getElementById('signalTpTrailCheck') as HTMLElement).textContent).toBe('☑');
+      expect(win.document.getElementById('signalTpTrailBtn')).toBeNull();
       win.eval("toggleSignalTrail('sl')");
       expect(win.eval('state.signalSlTrail')).toBeFalse();
       expect((win.document.getElementById('signalSlTrailCheck') as HTMLElement).textContent).toBe('☐');
-      expect(win.eval('state.signalTpTrail')).toBeTrue();
+      win.eval("toggleSignalTrail('tp')");
+      expect(win.eval('state.signalTpTrail')).toBeFalse();
     } finally {
       iframe.remove();
     }
   });
 
-  it('shows Trail checkbox on SL/TP line labels: tap toggles trail, dragging the rest of the label moves the line', async () => {
+  it('shows Trail checkbox on SL label only: tap toggles SL trail, dragging label moves line (TP has no trail)', async () => {
     const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
     try {
       win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1); render();');
       const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
       const r = canvas.getBoundingClientRect();
       const ev = (type: string, x: number, y: number) => new win.PointerEvent(type, {
-        bubbles: true, cancelable: true, pointerId: 1, button: 0,
-        clientX: r.left + x, clientY: r.top + y,
+        bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: r.left + x, clientY: r.top + y,
       });
 
-      const boxes = win.eval('signalLabelBoxes');
-      expect(boxes.sl).toBeTruthy();
-      expect(boxes.tp).toBeTruthy();
-      expect(boxes.sl.checkBox).toBeTruthy();
-      expect(boxes.tp.checkBox).toBeTruthy();
-      expect(win.eval('state.signalSlTrail')).toBeTrue();
-      expect(win.eval('state.signalTpTrail')).toBeTrue();
+      const tpCb = win.eval('signalLabelBoxes.tp.checkBox');
+      expect(tpCb).toBeNull();
+      expect(win.eval('state.signalTpTrail')).toBeFalse();
 
-      for (const kind of ['sl', 'tp'] as const) {
-        const cb = win.eval('signalLabelBoxes.' + kind + '.checkBox');
-        const slBefore = win.eval('state.stopPrice') as number;
-        const tpBefore = win.eval('state.takePrice') as number;
-        const cx = cb.x + cb.w / 2;
-        const cy = cb.y + cb.h / 2;
-        canvas.dispatchEvent(ev('pointerdown', cx, cy));
-        canvas.dispatchEvent(ev('pointerup', cx, cy));
-        expect(win.eval(kind === 'sl' ? 'state.signalSlTrail' : 'state.signalTpTrail')).toBeFalse();
-        expect(win.eval('state.stopPrice')).toBe(slBefore);
-        expect(win.eval('state.takePrice')).toBe(tpBefore);
-      }
-
-      // Перетаскивание за левую часть метки (цена) двигает саму линию SL.
-      const b = win.eval('signalLabelBoxes.sl');
+      const cb = win.eval('signalLabelBoxes.sl.checkBox');
       const slBefore = win.eval('state.stopPrice') as number;
+      const tpBefore = win.eval('state.takePrice') as number;
+      const cx = cb.x + cb.w / 2;
+      const cy = cb.y + cb.h / 2;
+      canvas.dispatchEvent(ev('pointerdown', cx, cy));
+      canvas.dispatchEvent(ev('pointerup', cx, cy));
+      expect(win.eval('state.signalSlTrail')).toBeFalse();
+      expect(win.eval('state.stopPrice')).toBe(slBefore);
+      expect(win.eval('state.takePrice')).toBe(tpBefore);
+
+      // Перетаскивание за длинную часть метки (цена) двигает линию SL.
+      const b = win.eval('signalLabelBoxes.sl');
+      const slBefore2 = win.eval('state.stopPrice') as number;
       const x = b.x + 2, y = b.y + b.h / 2;
       canvas.dispatchEvent(ev('pointerdown', x, y));
       canvas.dispatchEvent(ev('pointermove', x, y - 25));
       canvas.dispatchEvent(ev('pointerup', x, y - 25));
-      expect(win.eval('state.stopPrice')).toBeGreaterThan(slBefore);
+      expect(win.eval('state.stopPrice')).toBeGreaterThan(slBefore2);
     } finally {
       iframe.remove();
     }
   });
 
   it('trails SL when scrubbing the chart forward in trainer mode (not only during playback)', async () => {
-    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ signalSlPct: 1, signalTpPct: 20 })));
     try {
-      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1);');
+      win.eval('state.visibleCount=30; state.playIndex=30; state.signalSlPct=1; state.signalTpPct=20; state.signalSlPctSetting=1; state.signalTpPctSetting=20; render(); executeOrder("long","open",curDt(),curPrice(),1);');
       const sl0 = win.eval('state.stopPrice') as number;
       const canvas = win.document.getElementById('chart') as HTMLCanvasElement;
       const r = canvas.getBoundingClientRect();
       const g = win.eval('chartGeom');
       const x = r.left + g.left + 40;
-      const y = r.top + g.priceTop + 5; // вдали от линий SL/TP, чтобы не схватить drag линии
+      const y = r.top + g.priceTop + 5;
       const ev = (type: string, clientX: number) => new win.PointerEvent(type, {
         bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY: y,
       });
-      // drag left => вперёд по свечам (цена растёт)
       canvas.dispatchEvent(ev('pointerdown', x));
       canvas.dispatchEvent(ev('pointermove', x - 60));
       canvas.dispatchEvent(ev('pointerup', x - 60));
@@ -1505,10 +1501,10 @@ describe('trainer-export', () => {
     }
   });
 
-  it('trails SL and TP forward with the price, never backwards, and stops when the trail checkbox is off', async () => {
-    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData()));
+  it('trails SL forward with price but never trails TP (TP stays fixed by %), and SL stops when trail is off', async () => {
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(makeSlTpData({ signalSlPct: 1, signalTpPct: 3 })));
     try {
-      win.eval('state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1);');
+      win.eval('state.visibleCount=30; state.playIndex=30; state.signalSlPct=1; state.signalTpPct=3; state.signalSlPctSetting=1; state.signalTpPctSetting=3; render(); executeOrder("long","open",curDt(),curPrice(),1);');
       const entry = win.eval('state.entryPrice') as number;
       const sl0 = win.eval('state.stopPrice') as number;
       const tp0 = win.eval('state.takePrice') as number;
@@ -1519,20 +1515,19 @@ describe('trainer-export', () => {
       const up = win.eval('curPrice()') as number;
       expect(up).toBeGreaterThan(entry);
       expect(win.eval('state.stopPrice')).toBeCloseTo(expected(up, -1), 6);
-      expect(win.eval('state.takePrice')).toBeCloseTo(expected(up, 3), 6);
+      expect(win.eval('state.takePrice')).toBeCloseTo(tp0, 6); // TP not trailed
       expect(win.eval('state.stopPrice')).toBeGreaterThan(sl0);
-      expect(win.eval('state.takePrice')).toBeGreaterThan(tp0);
       const slHigh = win.eval('state.stopPrice') as number;
-      const tpHigh = win.eval('state.takePrice') as number;
+      const tpFixed = win.eval('state.takePrice') as number;
 
-      win.trailSignalLevels(entry); // цена откатилась назад — уровни не откатываются
+      win.trailSignalLevels(entry); // price moved back - levels must not roll back
       expect(win.eval('state.stopPrice')).toBe(slHigh);
-      expect(win.eval('state.takePrice')).toBe(tpHigh);
+      expect(win.eval('state.takePrice')).toBe(tpFixed);
 
       win.eval("toggleSignalTrail('sl')");
       win.trailSignalLevels(up + 2);
       expect(win.eval('state.stopPrice')).toBe(slHigh);
-      expect(win.eval('state.takePrice')).toBeGreaterThan(tpHigh);
+      expect(win.eval('state.takePrice')).toBe(tpFixed);
     } finally {
       iframe.remove();
     }
@@ -1558,14 +1553,16 @@ describe('trainer-export', () => {
       win.tbankRequest = async () => ({ lastPrices: [{ instrumentId: 'uid-1', price: { units: last, nano: 0 } }] });
       await win.loadBattleLastPrice();
       expect(st.stopPrice).toBeGreaterThan(sl0);
-      expect(st.takePrice).toBeGreaterThan(tp0);
+      expect(st.takePrice).toBeCloseTo(tp0, 6); // TP trail disabled: TP stays fixed
       expect(JSON.stringify(win.candles())).toBe(candlesBefore);
       const slHigh = st.stopPrice as number;
+      const tpFixed = st.takePrice as number;
 
       last = 105; // откат цены и периодический пересчёт от счёта не сдвигают стоп назад
       await win.loadBattleLastPrice();
       win.syncSignalLevels();
       expect(st.stopPrice).toBe(slHigh);
+      expect(st.takePrice).toBeCloseTo(tpFixed, 6);
     } finally {
       iframe.remove();
     }
