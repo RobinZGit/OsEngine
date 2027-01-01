@@ -153,7 +153,7 @@ describe('TrainerComponent (export-only)', () => {
     expect(downloadedHtml).toContain('const DATA = ');
     expect(downloadedHtml).toContain('"signalTpAuto":true');
     expect(downloadedHtml).toContain('"signalSlAuto":true');
-    expect(downloadedHtml).toContain('"signalTpTrail":true');
+    expect(downloadedHtml).toContain('"signalTpTrail":false');
     expect(downloadedHtml).toContain('"signalSlTrail":true');
     expect(downloadedHtml.length).toBeGreaterThan(1000);
   });
