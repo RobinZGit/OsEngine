@@ -417,6 +417,11 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
         </div>
       </div>
       <div class="ml-menu-section">
+        <div class="ml-menu-title">Анализ</div>
+        <div class="ml-menu-row"><button class="ml-menu-btn" onclick="copyRecentPricesJson()">Скопировать цены (JSON)</button></div>
+        <div class="ml-menu-note" id="copyPricesNote">Последние актуальные свечи (1м/5м/10м/1ч/1д) в буфер обмена для анализа.</div>
+      </div>
+      <div class="ml-menu-section">
         <div class="ml-menu-title">Параметры</div>
         <div class="ml-menu-grid">
           <label class="ml-menu-field"><span>Комиссия, %</span><input id="commInp" type="number" step="0.01" min="0" value="${data.defaults.commissionPct}" onchange="state.commissionPct=+this.value||0;syncSignalLevels();trailSignalLevels(state.battleMode?(state.battleLastPrice||curPrice()):curPrice());maybeAutoCloseBySignal();render()" /></label>
@@ -1553,6 +1558,195 @@ function removeIndicator(uid){
 function toggleMenu(force){
   state.menuOpen = typeof force === 'boolean' ? force : !state.menuOpen;
   const m=document.getElementById('mlMenu'); if(m) m.classList.toggle('open', !!state.menuOpen);
+}
+
+async function copyTextToClipboard(text){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    try { await navigator.clipboard.writeText(text); return true; } catch(_e) {}
+  }
+  try {
+    const ta=document.createElement('textarea');
+    ta.value=String(text??'');
+    ta.setAttribute('readonly','');
+    ta.style.position='fixed'; ta.style.left='-9999px'; ta.style.top='0'; ta.style.opacity='0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+    const ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch(_e) {
+    return false;
+  }
+}
+
+function candleRowsForExport(arr, maxRows, fromMs){
+  const rows = Array.isArray(arr) ? arr : [];
+  const out = [];
+  for(let i=rows.length-1;i>=0;i--){
+    const r = rows[i];
+    if(!Array.isArray(r) || r.length < 5) continue;
+    const dt = String(r[0]||'');
+    const ts = Date.parse(String(dt).replace(' ','T'));
+    if(Number.isFinite(fromMs) && Number.isFinite(ts) && ts < fromMs) break;
+    const o=+r[1], h=+r[2], l=+r[3], c=+r[4], v=+(r[5]??0);
+    if(!Number.isFinite(o)||!Number.isFinite(h)||!Number.isFinite(l)||!Number.isFinite(c)) continue;
+    out.push({ dt, o, h, l, c, v: Number.isFinite(v)?v:0 });
+    if(out.length >= maxRows) break;
+  }
+  out.reverse();
+  return out;
+}
+
+async function copyRecentPricesJson(){
+  const note = document.getElementById('copyPricesNote');
+  const setNote = (msg, ok)=>{
+    if(!note) return;
+    note.textContent = msg;
+    note.style.color = ok===true ? '#166534' : ok===false ? '#b91c1c' : '#475569';
+  };
+  try {
+    const sec = (typeof secData==='function') ? secData() : null;
+    if(!sec){ setNote('Нет выбранной бумаги.', false); return; }
+    const tfs = Array.isArray(sec.timeframes) ? sec.timeframes.slice() : [];
+    const bySec = (sec.byTf && typeof sec.byTf==='object') ? sec.byTf : {};
+    const tfCandles = (tfId)=>{
+      const node = bySec[String(tfId)];
+      if(Array.isArray(node)) return node;
+      if(node && Array.isArray(node.candles)) return node.candles;
+      return [];
+    };
+    const findTf = (secWanted)=>{
+      // exact or nearest among real TFs
+      let best=null, bestDiff=Infinity;
+      for(const tf of tfs){
+        const s=+tf.sec||0; if(s<=0) continue;
+        const arr = tfCandles(tf.id);
+        if(!arr.length) continue;
+        const diff=Math.abs(s-secWanted);
+        const penalty = s===secWanted ? 0 : (s%secWanted===0 || secWanted%s===0 ? 1 : 1000) + diff;
+        if(penalty < bestDiff){ bestDiff=penalty; best={tf, sec:s, candles:arr}; }
+      }
+      return best;
+    };
+
+    // Determine "now"/latest anchor from 1m if present, else selected tf.
+    const tf1 = findTf(60);
+    const anchorArr = (tf1 && tf1.candles) || ((typeof allCandlesForMode==='function') ? allCandlesForMode() : []) || ((typeof candles==='function') ? candles() : []) || [];
+    const lastRow = anchorArr.length ? anchorArr[anchorArr.length-1] : null;
+    const lastDtStr = lastRow && lastRow[0] ? String(lastRow[0]) : null;
+    const lastTs = lastDtStr ? Date.parse(String(lastDtStr).replace(' ','T')) : NaN;
+    const hasLast = Number.isFinite(lastTs);
+    const dayMs = 24*3600*1000;
+
+    const plan = [
+      { key:'1m',  wantSec:60,    days:3,   maxRows:5000,  note:'последние минуты (~2-3 дня)' },
+      { key:'5m',  wantSec:300,   days:10,  maxRows:5000,  note:'5 минут (~10 дней)' },
+      { key:'10m', wantSec:600,   days:20,  maxRows:5000,  note:'10 минут (~20 дней)' },
+      { key:'1h',  wantSec:3600,  days:45,  maxRows:4000,  note:'час (~45 дней)' },
+      { key:'1d',  wantSec:86400, days:365, maxRows:2000,  note:'день (~1 год)' }
+    ];
+
+    const tfsOut = [];
+    for(const p of plan){
+      const found = findTf(p.wantSec);
+      if(!found) continue;
+      const fromMs = hasLast ? (lastTs - p.days*dayMs) : undefined;
+      const rows = candleRowsForExport(found.candles, p.maxRows, fromMs);
+      if(!rows.length) continue;
+      tfsOut.push({
+        timeframe: p.key,
+        timeframe_sec: found.sec,
+        timeframe_name: String((found.tf&&found.tf.tf) || p.key),
+        range_days: p.days,
+        candles_count: rows.length,
+        from_dt: rows[0].dt,
+        to_dt: rows[rows.length-1].dt,
+        candles: rows
+      });
+    }
+
+    // Fallback 1: any TFs present in sec.byTf but not matched by plan
+    if(!tfsOut.length){
+      for(const tf of tfs){
+        const s=+tf.sec||0; const arr=tfCandles(tf.id);
+        if(!arr.length) continue;
+        const fromMs = hasLast ? (lastTs - 365*dayMs) : undefined;
+        const rows = candleRowsForExport(arr, 5000, fromMs);
+        if(!rows.length) continue;
+        tfsOut.push({
+          timeframe: String(tf.tf||('tf_'+s)),
+          timeframe_sec: s,
+          timeframe_name: String(tf.tf||('TF '+tf.id)),
+          range_days: null,
+          candles_count: rows.length,
+          from_dt: rows[0].dt,
+          to_dt: rows[rows.length-1].dt,
+          candles: rows
+        });
+      }
+    }
+
+    // Fallback 2: current TF candles (composed/custom runtime source)
+    if(!tfsOut.length){
+      const cur = (typeof allCandlesForMode==='function') ? allCandlesForMode() : ((typeof candles==='function') ? candles() : []);
+      const secNow = (typeof tfData==='function' && tfData()) ? tfData() : null;
+      const last = cur.length ? cur[cur.length-1] : null;
+      const ts = last && last[0] ? Date.parse(String(last[0]).replace(' ','T')) : NaN;
+      const fromMs = Number.isFinite(ts) ? (ts - 30*dayMs) : undefined;
+      const rows = candleRowsForExport(cur, 8000, fromMs);
+      if(rows.length){
+        tfsOut.push({
+          timeframe: String((secNow&&secNow.tf)||'current'),
+          timeframe_sec: +(secNow&&secNow.sec||0),
+          timeframe_name: String((secNow&&secNow.tf)||'current'),
+          range_days: 30,
+          candles_count: rows.length,
+          from_dt: rows[0].dt,
+          to_dt: rows[rows.length-1].dt,
+          candles: rows
+        });
+      }
+    }
+
+    if(!tfsOut.length){
+      const dbg = {
+        sec: sec ? (sec.name||sec.id) : null,
+        tfs: tfs.length,
+        byTfKeys: Object.keys(bySec||{}).length,
+        curCandles: (typeof allCandlesForMode==='function' && allCandlesForMode()) ? allCandlesForMode().length : null
+      };
+      setNote('Нет доступных свечей для выгрузки (загрузите данные/выберите бумагу). diag=' + JSON.stringify(dbg), false);
+      return;
+    }
+
+    const payload = {
+      type: 'multilogic_trainer_prices',
+      exported_at: new Date().toISOString(),
+      source_exported_at: (typeof DATA!=='undefined' && DATA && DATA.exportedAt) ? DATA.exportedAt : null,
+      security: {
+        id: sec.id ?? null,
+        name: String(sec.name || sec.secCode || ('Sec ' + (sec.id??''))),
+        sec_code: sec.secCode ?? sec.code ?? null,
+        class_code: sec.classCode ?? null,
+        exchange: sec.exchangeName ?? null
+      },
+      anchor_last_candle_dt: lastDtStr,
+      note: 'Последние актуальные свечи для анализа. 1m=основной (пара дней), 5m/10m/1h/1d для старшего контекста.',
+      timeframes: tfsOut
+    };
+
+    const json = JSON.stringify(payload);
+    const ok = await copyTextToClipboard(json);
+    if(ok){
+      const total = tfsOut.reduce((s,x)=>s+(+x.candles_count||0),0);
+      setNote('Скопировано в буфер: ' + tfsOut.map(x=>x.timeframe+'='+x.candles_count).join(', ') + ' (всего ' + total + ' свечей).', true);
+    } else {
+      setNote('Не удалось скопировать в буфер (браузер запретил clipboard).', false);
+      try { console.log('prices-json', payload); } catch(_e) {}
+    }
+  } catch(e) {
+    setNote('Ошибка выгрузки: ' + (e && e.message ? e.message : e), false);
+  }
 }
 
 // =========================
