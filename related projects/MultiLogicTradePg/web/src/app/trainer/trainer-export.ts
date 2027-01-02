@@ -26,6 +26,10 @@ export interface ExportSecurityData {
   prefix?: string | null;
   /** stock|futures|bond|other */
   kind?: string | null;
+  /** Площадка MOEX для добавленных вручную бумаг (engine/market/board). */
+  engine?: string;
+  market?: string;
+  board?: string;
   timeframes: Array<{ id: number; tf: string; sec: number }>;
   byTf: Record<string, ExportTfData>;
   defaultTfId: number | null;
@@ -217,6 +221,28 @@ html.ml-compact-trade .ml-bottom{display:none !important}
 .ml-picker button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 8px;border-radius:8px;font-size:13px;color:#0f172a;cursor:pointer}
 .ml-picker button:hover{background:#f1f5f9}
 .ml-picker button.active{background:#dbeafe;color:#1d4ed8;font-weight:700}
+.ml-picker-add{border-top:1px solid #e2e8f0 !important;margin-top:4px;padding-top:10px !important;color:#1d4ed8 !important;font-weight:800 !important;background:#eff6ff !important}
+.ml-picker-add:hover{background:#dbeafe !important}
+.ml-add-backdrop{position:fixed;inset:0;z-index:40000;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:14px}
+.ml-add-backdrop.open{display:flex}
+.ml-add-dialog{width:min(460px,100%);max-height:88dvh;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 22px 60px rgba(15,23,42,.3);padding:14px 16px;font:13px/1.4 Segoe UI,Arial,sans-serif;color:#0f172a}
+.ml-add-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ml-add-head strong{font-size:16px}
+.ml-add-close{border:none;background:#f1f5f9;border-radius:8px;width:30px;height:30px;font-size:16px;cursor:pointer}
+.ml-add-row{display:flex;gap:6px}
+.ml-add-input{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-weight:700;text-transform:uppercase}
+.ml-add-input:focus{outline:none;border-color:#2563eb}
+.ml-add-btn{height:38px;padding:0 14px;border:none;border-radius:8px;background:#2563eb;color:#fff;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+.ml-add-btn:disabled{opacity:.5;cursor:default}
+.ml-add-note{font-size:11px;color:#64748b;margin-top:6px}
+.ml-add-status{font-size:12px;color:#1d4ed8;margin-top:8px;min-height:18px;font-weight:700}
+.ml-add-status.err{color:#b91c1c}
+.ml-add-results{margin-top:8px;max-height:220px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px}
+.ml-add-results button{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid #f1f5f9;background:#fff;padding:8px 10px;font:inherit;cursor:pointer}
+.ml-add-results button:last-child{border-bottom:none}
+.ml-add-results button:hover{background:#eff6ff}
+.ml-add-results .code{font-weight:900;color:#1d4ed8;margin-right:8px}
+.ml-add-results .meta{font-size:11px;color:#64748b}
 .ind-wrap{display:none;border-top:1px solid #f1f5f9;background:#fff}
 .ind-wrap.open{display:block}
 .ind-wrap-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0 10px;font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase}
@@ -339,6 +365,18 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
     <div class="ml-picker" id="paperPicker"></div>
     <div class="ml-picker" id="tfPicker"></div>
     <div class="ml-picker" id="secTfPicker"></div>
+    <div class="ml-add-backdrop" id="addSecBackdrop" onclick="onAddSecBackdropClick(event)">
+      <div class="ml-add-dialog" role="dialog" aria-label="Добавить бумагу">
+        <div class="ml-add-head"><strong>… Добавить бумагу</strong><button type="button" class="ml-add-close" onclick="closeAddSecurityForm()" title="Закрыть">✕</button></div>
+        <div class="ml-add-row">
+          <input class="ml-add-input" id="addSecCodeInp" type="text" placeholder="Код бумаги (SBER, GAZP, ISIN…)" autocomplete="off" spellcheck="false" onkeydown="onAddSecKey(event)" />
+          <button type="button" class="ml-add-btn" id="addSecSearchBtn" onclick="searchAddSecurity()">Найти</button>
+        </div>
+        <div class="ml-add-note">Поиск по коду, названию или ISIN на MOEX (акции, фьючерсы, облигации, валюта, индексы). Загрузятся свечи за обычный период до текущего момента.</div>
+        <div class="ml-add-status" id="addSecStatus"></div>
+        <div class="ml-add-results" id="addSecResults" style="display:none"></div>
+      </div>
+    </div>
     <div class="ml-menu" id="mlMenu">
       <div class="ml-menu-head"><strong>Меню</strong><button class="ml-menu-btn" onclick="toggleMenu(false)">✕</button></div>
       <div class="ml-menu-row"><button class="ml-menu-btn primary" onclick="resetMobileView()">Сброс вида по умолчанию</button></div>
@@ -518,6 +556,8 @@ const state={
   signalTpTrail: false, // TP trail disabled by design
   signalSlTrail: DATA.defaults.signalSlTrail!==false,
   latestRefreshBusy: false,
+  addSecBusy: false,
+  addSecCandidates: [],
   playing:false, started:false, finished:false, timer:null,
   playIndex:0, visibleCount:0,
   playbackStartDt: null,
@@ -2148,7 +2188,8 @@ function syncPickers(){
   if(pp){
     pp.classList.toggle('open', !!state.paperPickerOpen);
     const list = Array.isArray(DATA.securities) ? DATA.securities : [];
-    pp.innerHTML = list.length ? list.map(sec => '<button type="button" class="'+(String(sec.id)===String(state.secId)?'active':'')+'" onclick="changeSec('+sec.id+')">'+esc(sec.name||('Sec '+sec.id))+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет бумаг в экспорте</div>';
+    pp.innerHTML = (list.length ? list.map(sec => '<button type="button" class="'+(String(sec.id)===String(state.secId)?'active':'')+'" onclick="changeSec('+sec.id+')">'+esc(sec.name||('Sec '+sec.id))+'</button>').join('') : '<div style="padding:8px;color:#64748b;font-size:12px">Нет бумаг в экспорте</div>')
+      + '<button type="button" class="ml-picker-add" onclick="openAddSecurityForm()">… Добавить бумагу</button>';
     positionPicker(pp, document.getElementById('widgetPaper'));
   }
   if(tp){
@@ -2762,6 +2803,298 @@ function stepSecurity(ev, dir){
   const next = idx < 0 ? 0 : (idx + dir + list.length) % list.length;
   changeSec(list[next].id);
 }
+
+// ---- Добавление новой бумаги по коду (MOEX ISS, в браузере напрямую) ----
+function addSecSetStatus(msg, isErr){
+  const el=document.getElementById('addSecStatus');
+  if(el){ el.textContent=msg||''; el.classList.toggle('err', !!isErr); }
+}
+function openAddSecurityForm(){
+  const bd=document.getElementById('addSecBackdrop'); if(bd) bd.classList.add('open');
+  state.paperPickerOpen=false; syncPickers();
+  addSecSetStatus('', false);
+  const inp=document.getElementById('addSecCodeInp');
+  if(inp){ try{ inp.focus(); inp.select(); }catch(_e){} }
+}
+function closeAddSecurityForm(){
+  const bd=document.getElementById('addSecBackdrop'); if(bd) bd.classList.remove('open');
+  state.addSecBusy=false;
+  const btn=document.getElementById('addSecSearchBtn'); if(btn) btn.disabled=false;
+}
+function onAddSecBackdropClick(ev){
+  if(ev && ev.target===ev.currentTarget) closeAddSecurityForm();
+}
+function onAddSecKey(ev){
+  if(ev && (ev.key==='Enter' || ev.keyCode===13)){ ev.preventDefault(); void searchAddSecurity(); }
+}
+async function addSecJson(url){
+  const resp=await fetch(url, { cache:'no-store' });
+  if(!resp.ok) throw new Error('MOEX ISS: HTTP '+resp.status);
+  return resp.json();
+}
+function addSecKindOf(c, board){
+  const market=String((board && board.market) || '').toLowerCase();
+  const group=String((c && c.group) || '').toLowerCase();
+  if(market==='forts' || group.indexOf('futures')>=0) return 'futures';
+  if(market==='bonds' || group.indexOf('bond')>=0) return 'bond';
+  return 'stock';
+}
+async function addSecResolveBoard(c){
+  if(c && c.engine && c.market && c.board) return { engine:String(c.engine), market:String(c.market), board:String(c.board) };
+  const fallback=moexBoardForSec({ kind:addSecKindOf(c, null) });
+  try{
+    const u='https://iss.moex.com/iss/securities/'+encodeURIComponent(c.secid)+'.json?iss.meta=off&boards.columns=boardid,engine,market,is_traded';
+    const j=await addSecJson(u);
+    const b=(j && j.boards) || {};
+    const cols=b.columns||[];
+    const iBd=cols.indexOf('boardid'), iEn=cols.indexOf('engine'), iMk=cols.indexOf('market'), iTr=cols.indexOf('is_traded');
+    const list=(b.data||[]).map(r=>({ board:String(r[iBd]||''), engine:String(r[iEn]||''), market:String(r[iMk]||''), traded:+(r[iTr]||0) }))
+      .filter(x=>x.board && x.engine && x.market && x.traded===1);
+    if(!list.length) return fallback;
+    const rank=(x)=> (x.board==='TQBR'?0:x.board==='RFUD'?1:x.board==='TQCB'?2:x.board==='CETS'?3:4);
+    list.sort((a,b)=>rank(a)-rank(b) || a.board.localeCompare(b.board));
+    return (c.board && list.find(x=>x.board===c.board)) || list[0];
+  }catch(_e){ return fallback; }
+}
+function addSecIntervalForTfSec(sec){
+  const s=Math.max(1, Math.round(+sec||60));
+  if(s<=60) return 1;
+  if(s<=600) return 10;
+  if(s<=3600) return 60;
+  if(s<=259200) return 24;
+  if(s<=1814400) return 7;
+  return 31;
+}
+function addSecDateStr(daysAgo){
+  return new Date(Date.now() - Math.max(0, daysAgo)*86400000).toISOString().slice(0,10);
+}
+async function addSecFetchCandles(board, secid, interval, daysBack, maxRows){
+  const from=addSecDateStr(daysBack), till=addSecDateStr(-1);
+  const byDt=new Map();
+  const maxPages=Math.min(45, Math.ceil(Math.max(1, maxRows)/500)+2);
+  for(let start=0, pages=0; pages<maxPages; pages++){
+    const u='https://iss.moex.com/iss/engines/'+board.engine+'/markets/'+board.market+'/boards/'+board.board+'/securities/'+encodeURIComponent(secid)+'/candles.json?from='+from+'&till='+till+'&interval='+interval+'&iss.meta=off&start='+start;
+    const j=await addSecJson(u);
+    const c=(j && j.candles) || {};
+    const cols=c.columns||[], rows=c.data||[];
+    const ix=(n)=>cols.indexOf(n);
+    const iO=ix('open'), iH=ix('high'), iL=ix('low'), iC=ix('close'), iV=ix('volume'), iB=ix('begin');
+    if(iB<0 || iC<0 || !rows.length) break;
+    for(const r of rows){
+      const dt=String(r[iB]||'').replace('T',' ').slice(0,19);
+      const cl=+(r[iC]);
+      if(!dt || !Number.isFinite(cl) || cl<=0) continue;
+      const o=+(r[iO]??cl), h=+(r[iH]??cl), l=+(r[iL]??cl), v=Math.max(0, +(r[iV]??0)||0);
+      byDt.set(dt, [dt, Number.isFinite(o)?o:cl, Number.isFinite(h)?h:cl, Number.isFinite(l)?l:cl, cl, v]);
+    }
+    if(rows.length<500 || byDt.size>=maxRows) break;
+    start+=rows.length;
+  }
+  return Array.from(byDt.values()).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+}
+function addSecResample(base, targetSec, cap){
+  if(!Array.isArray(base) || !base.length) return [];
+  if(targetSec<=60) return base.slice(-Math.max(1, cap));
+  const bucketMs=targetSec*1000;
+  const out=[]; let cur=null, curBucket=-1;
+  for(const c of base){
+    const ms=dtMs(c[0]); if(!Number.isFinite(ms)) continue;
+    const bucket=Math.floor(ms/bucketMs)*bucketMs;
+    if(!cur || bucket!==curBucket){
+      if(cur) out.push(cur);
+      curBucket=bucket;
+      const bdt=new Date(bucket).toISOString().replace('T',' ').slice(0,19);
+      cur=[bdt, +c[1], +c[2], +c[3], +c[4], Math.max(0,+c[5]||0)];
+    } else {
+      if(+c[2]>cur[2]) cur[2]=+c[2];
+      if(+c[3]<cur[3]) cur[3]=+c[3];
+      cur[4]=+c[4];
+      cur[5]=Math.max(0,+c[5]||0) + Math.max(0,+cur[5]||0);
+    }
+  }
+  if(cur) out.push(cur);
+  return out.length>cap ? out.slice(out.length-cap) : out;
+}
+function addSecAggregateYear(monthly, cap){
+  const byYear=new Map();
+  for(const c of monthly){
+    const y=String(c[0]).slice(0,4);
+    const prev=byYear.get(y);
+    if(!prev) byYear.set(y,[y+'-01-01 00:00:00',+c[1],+c[2],+c[3],+c[4],Math.max(0,+c[5]||0)]);
+    else{
+      if(+c[2]>prev[2]) prev[2]=+c[2];
+      if(+c[3]<prev[3]) prev[3]=+c[3];
+      prev[4]=+c[4];
+      prev[5]+=Math.max(0,+c[5]||0);
+    }
+  }
+  const out=Array.from(byYear.values()).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+  return out.length>cap ? out.slice(out.length-cap) : out;
+}
+async function addSecFuturesCandidates(raw){
+  const u='https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,SECTYPE&limit=5000';
+  const j=await addSecJson(u);
+  const blk=(j && j.securities) || {};
+  const cols=blk.columns||[];
+  const ix=(n)=>cols.indexOf(n);
+  const iS=ix('SECID'), iB=ix('BOARDID'), iSh=ix('SHORTNAME'), iN=ix('SECNAME'), iT=ix('SECTYPE');
+  const up=raw.toUpperCase();
+  return (blk.data||[]).map(r=>({
+    secid:String(r[iS]||''), board:String(r[iB]||'RFUD'), shortname:String(r[iSh]||''),
+    name:String(r[iN]||''), type:String(r[iT]||''), group:'futures', traded:1,
+    engine:'futures', market:'forts',
+  })).filter(c=>c.secid && (c.secid.toUpperCase().indexOf(up)>=0 || c.shortname.toUpperCase().indexOf(up)>=0));
+}
+async function runAddSecLoad(c){
+  state.addSecBusy=true;
+  const btn=document.getElementById('addSecSearchBtn'); if(btn) btn.disabled=true;
+  try{ await loadAddedSecurity(c); }
+  finally{ state.addSecBusy=false; if(btn) btn.disabled=false; }
+}
+function chooseAddSecurity(idx){
+  const c=(state.addSecCandidates||[])[+idx];
+  if(!c || state.addSecBusy) return;
+  void runAddSecLoad(c);
+}
+async function searchAddSecurity(){
+  const inp=document.getElementById('addSecCodeInp');
+  const results=document.getElementById('addSecResults');
+  const btn=document.getElementById('addSecSearchBtn');
+  const raw=String(inp?inp.value:'').trim();
+  if(!raw){ addSecSetStatus('Введите код бумаги', true); if(results) results.style.display='none'; return; }
+  if(state.addSecBusy) return;
+  state.addSecBusy=true; if(btn) btn.disabled=true;
+  addSecSetStatus('Поиск: '+raw+' …', false);
+  if(results){ results.style.display='none'; results.innerHTML=''; }
+  const up=raw.toUpperCase();
+  try{
+    const u='https://iss.moex.com/iss/securities.json?q='+encodeURIComponent(raw)+'&iss.meta=off&securities.columns=secid,shortname,name,primary_boardid,type,group,is_traded&limit=50';
+    const j=await addSecJson(u);
+    const blk=(j && j.securities) || {};
+    const cols=blk.columns||[];
+    const ix=(n)=>cols.indexOf(n);
+    const iS=ix('secid'), iSh=ix('shortname'), iN=ix('name'), iB=ix('primary_boardid'), iT=ix('type'), iG=ix('group'), iTr=ix('is_traded');
+    const parse=(r)=>({ secid:String(r[iS]||''), shortname:String(r[iSh]||''), name:String(r[iN]||''), board:String(r[iB]||''), type:String(r[iT]||''), group:String(r[iG]||''), traded:+(r[iTr]||0) });
+    const all=(blk.data||[]).map(parse).filter(c=>c.secid);
+    let cands=all.filter(c=>c.traded===1);
+    if(!cands.length) cands=all;
+    const rank=(c)=>{
+      const s=c.secid.toUpperCase(), sh=c.shortname.toUpperCase();
+      if(s===up) return 0;
+      if(sh===up) return 1;
+      if(s.indexOf(up)===0) return 2;
+      if(sh.indexOf(up)===0) return 3;
+      return 4;
+    };
+    // Фьючерсы не всегда присутствуют в общем поиске ISS — добавляем их отдельно.
+    if(!cands.some(c=>String(c.secid).toUpperCase()===up)){
+      try{ cands=cands.concat(await addSecFuturesCandidates(raw)); }catch(_e){}
+    }
+    cands.sort((a,b)=>rank(a)-rank(b) || a.secid.localeCompare(b.secid));
+    cands=cands.slice(0,12);
+    state.addSecCandidates=cands;
+    if(!cands.length){
+      addSecSetStatus('Бумага «'+raw+'» не найдена на MOEX. Укажите тикер, ISIN или короткое название.', true);
+      return;
+    }
+    const exact=cands.find(c=>String(c.secid).toUpperCase()===up);
+    if(exact){
+      addSecSetStatus('Найдена '+exact.secid+' · '+exact.shortname+'. Загрузка свечей…', false);
+      await runAddSecLoad(exact);
+      return;
+    }
+    addSecSetStatus('Найдено '+cands.length+'. Выберите бумагу:', false);
+    if(results){
+      results.innerHTML=cands.map((c,i)=>'<button type="button" onclick="chooseAddSecurity('+i+')"><span class="code">'+esc(c.secid)+'</span>'+esc(c.shortname||c.name||'')+'<span class="meta"> · '+esc(c.board||'')+' · '+esc(c.group||c.type||'')+'</span></button>').join('');
+      results.style.display='block';
+    }
+  }catch(e){
+    addSecSetStatus('Ошибка поиска на MOEX: '+((e && e.message) || e)+'. Проверьте доступ к iss.moex.com', true);
+  }finally{
+    state.addSecBusy=false; if(btn) btn.disabled=false;
+  }
+}
+async function loadAddedSecurity(cand){
+  addSecSetStatus('Загрузка свечей '+cand.secid+' …', false);
+  const board=await addSecResolveBoard(cand);
+  const kind=addSecKindOf(cand, board);
+  // Базовые минутные свечи до текущего момента, как при формировании экспорта (до 20000 M1).
+  let base=[];
+  try{ base=await addSecFetchCandles(board, cand.secid, 1, 180, 20000); }catch(_e){}
+  if(!base.length){
+    try{ base=await addSecFetchCandles(board, cand.secid, 10, 365, 20000); }catch(_e){}
+  }
+  if(!base.length){
+    addSecSetStatus('По '+cand.secid+' ('+board.board+') нет свечей на MOEX. Попробуйте другой код.', true);
+    return;
+  }
+  const ref=Array.isArray(DATA.securities) && DATA.securities[0] ? DATA.securities[0] : null;
+  const refTfs=(ref && Array.isArray(ref.timeframes) && ref.timeframes.length)
+    ? ref.timeframes.slice().sort((a,b)=>+a.sec-+b.sec)
+    : [{id:1,tf:'M1',sec:60},{id:4,tf:'M5',sec:300},{id:15,tf:'D1',sec:86400}];
+  const caps={};
+  for(const tf of refTfs) caps[String(tf.id)]=Math.max(260, Math.round((1200*300)/Math.max(1,+tf.sec||60)));
+  // Прямые свечи MOEX для крупных ТФ: по одному запросу на каждый интервал (60/24/7/31).
+  const byInterval=new Map();
+  for(const tf of refTfs){
+    const s=+tf.sec||60;
+    if(s<3600) continue;
+    const iv=addSecIntervalForTfSec(s);
+    byInterval.set(iv, Math.max(byInterval.get(iv)||0, caps[String(tf.id)]||260));
+  }
+  const direct=new Map();
+  for(const [iv, cap] of byInterval.entries()){
+    const secPerBar = iv===60 ? 3600 : iv===24 ? 86400 : iv===7 ? 604800 : 2592000;
+    const days=Math.min(7300, Math.max(60, Math.ceil(cap * secPerBar * 3 / 86400)));
+    try{ direct.set(iv, await addSecFetchCandles(board, cand.secid, iv, days, cap)); }
+    catch(_e){ direct.set(iv, []); }
+  }
+  const byTf={}, included=[];
+  for(const tf of refTfs){
+    const cap=caps[String(tf.id)]||260;
+    const s=+tf.sec||60;
+    let arr=[];
+    if(s===60){ arr=base; }
+    else if(s<3600){
+      arr=addSecResample(base, s, cap);
+      if(!arr.length){
+        try{ arr=await addSecFetchCandles(board, cand.secid, 10, 365, cap); }catch(_e){}
+      }
+    } else {
+      const iv=addSecIntervalForTfSec(s);
+      const d=direct.get(iv)||[];
+      if(s>=31536000){ arr=addSecAggregateYear(d, cap); }
+      else if(d.length){ arr=d; }
+      else { arr=addSecResample(base, s, cap); }
+    }
+    if(arr.length>cap) arr=arr.slice(arr.length-cap);
+    if(arr.length){
+      byTf[String(tf.id)]={ tfId:tf.id, tf:tf.tf, sec:s, candles:arr };
+      included.push({ id:tf.id, tf:tf.tf, sec:s });
+    }
+  }
+  if(!included.length){
+    addSecSetStatus('Не удалось загрузить свечи по '+cand.secid+'.', true);
+    return;
+  }
+  const nextId=DATA.securities.reduce((m,s)=>Math.max(m, +s.id||0), 0)+1;
+  const name=cand.shortname ? (cand.secid+' · '+cand.shortname) : cand.secid;
+  const defaultId=(ref && included.some(t=>t.id===ref.defaultTfId))
+    ? ref.defaultTfId
+    : (included.find(t=>+t.sec===60) || included[0]).id;
+  const sec={
+    id:nextId, name, exchangeName:'MOEX', prefix:cand.secid, kind,
+    engine:board.engine, market:board.market, board:board.board,
+    timeframes:included, byTf, defaultTfId:defaultId,
+  };
+  DATA.securities.push(sec);
+  closeAddSecurityForm();
+  addSecSetStatus('', false);
+  const res=document.getElementById('addSecResults'); if(res){ res.innerHTML=''; res.style.display='none'; }
+  if(typeof changeSec==='function'){ await changeSec(nextId); }
+  else { applySecurity(true); }
+}
+
 async function changeTf(tfKey){
   const key = String(tfKey);
   if(key===String(state.tfKey)) return;
@@ -2842,9 +3175,8 @@ function moexIntervalForSec(tfSec){
   if(s<=600) return 10;
   if(s<=3600) return 60;
   if(s<=86400) return 24;
-  if(s<=604800) return 7;
-  if(s<=2678400) return 31;
-  return 60;
+  if(s<=1814400) return 7;
+  return 31;
 }
 function moexBoardForSec(sec){
   const kind=String((sec&&sec.kind)||'').toLowerCase();
@@ -2875,7 +3207,9 @@ async function refreshLatestCandlesForCurrentTf(){
   const from = new Date(lastDt.getTime() - tfSec*1000);
   const till = new Date(Date.now() + 24*3600*1000);
   const interval = moexIntervalForSec(tfSec);
-  const bm = moexBoardForSec(sec);
+  const bm = (sec.engine && sec.market && sec.board)
+    ? { engine:sec.engine, market:sec.market, board:sec.board }
+    : moexBoardForSec(sec);
   state.latestRefreshBusy = true;
   try {
     let start = 0;

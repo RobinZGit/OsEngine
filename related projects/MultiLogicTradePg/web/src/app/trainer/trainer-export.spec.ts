@@ -1942,4 +1942,193 @@ describe('trainer-export', () => {
       iframe.remove();
     }
   });
+
+  it('offers "… Добавить бумагу" as the last row of the security picker with a ticker form', async () => {
+    const html = buildTrainerExportHtml(makeSlTpData());
+    expect(html).toContain('… Добавить бумагу');
+    expect(html).toContain('id="addSecBackdrop"');
+    expect(html).toContain('id="addSecCodeInp"');
+    expect(html).toContain('function searchAddSecurity()');
+    expect(html).toContain('function loadAddedSecurity(cand)');
+    expect(html).toContain('https://iss.moex.com/iss/securities.json?q=');
+
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      (doc.getElementById('widgetPaper') as HTMLElement).click();
+      const picker = doc.getElementById('paperPicker');
+      expect(picker.classList.contains('open')).toBeTrue();
+      const rows = Array.from(picker.querySelectorAll('button')) as HTMLButtonElement[];
+      expect(rows[rows.length - 1].textContent).toBe('… Добавить бумагу');
+      expect(rows[rows.length - 1].classList.contains('ml-picker-add')).toBeTrue();
+
+      rows[rows.length - 1].click();
+      expect(doc.getElementById('addSecBackdrop').classList.contains('open')).toBeTrue();
+      expect(picker.classList.contains('open')).toBeFalse();
+      win.fetch = async () => { throw new Error('network unavailable'); };
+      (doc.getElementById('addSecCodeInp') as HTMLInputElement).value = 'SBER';
+      (doc.getElementById('addSecSearchBtn') as HTMLElement).click();
+      for (let i = 0; i < 40 && !String((doc.getElementById('addSecStatus') as HTMLElement).textContent).includes('iss.moex.com'); i++) {
+        await new Promise(r => setTimeout(r, 10));
+      }
+      // Без доступа к MOEX показываем понятную ошибку, экспорт не ломается.
+      expect((doc.getElementById('addSecStatus') as HTMLElement).textContent).toContain('iss.moex.com');
+      win.closeAddSecurityForm();
+      expect(doc.getElementById('addSecBackdrop').classList.contains('open')).toBeFalse();
+    } finally {
+      iframe.remove();
+    }
+  }, 20000);
+
+  it('finds a ticker on MOEX, loads candles up to now and trades the added security like a built-in one', async () => {
+    const base = makeSlTpData();
+    const data: TrainerExportData = {
+      ...base,
+      securities: [{
+        id: 1, name: 'SEC1', exchangeName: 'MOEX', defaultTfId: 1,
+        timeframes: [{ id: 1, tf: 'M1', sec: 60 }, { id: 4, tf: 'M5', sec: 300 }, { id: 15, tf: 'D1', sec: 86400 }],
+        byTf: {
+          '1': buildExportTfData(1, 'M1', 60, mkCandles(40, Date.UTC(2026, 0, 1), 60000)),
+          '4': buildExportTfData(4, 'M5', 300, mkCandles(20, Date.UTC(2026, 0, 1), 300000)),
+          '15': buildExportTfData(15, 'D1', 86400, mkCandles(10, Date.UTC(2026, 0, 1), 86400000)),
+        },
+      }],
+      defaultSecurityId: 1,
+    };
+    const html = buildTrainerExportHtml(data);
+    const cols = ['open', 'close', 'high', 'low', 'volume', 'begin'];
+    const rowsFor = (iv: number, start: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const k = start + i;
+        const ms = Date.UTC(2026, 10, 1) + k * (iv === 1 ? 60000 : 86400000);
+        const dt = new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+        const p = 100 + (k % 50) * 0.5;
+        return [p, p + 0.2, p + 0.4, p - 0.4, 1000, dt];
+      });
+    const urls: string[] = [];
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      const doc = win.document;
+      win.fetch = async (url: string) => {
+        const u = String(url);
+        urls.push(u);
+        let payload: any = {};
+        if (u.indexOf('/iss/securities.json') >= 0) {
+          payload = {
+            securities: {
+              columns: ['secid', 'shortname', 'name', 'primary_boardid', 'type', 'group', 'is_traded'],
+              data: [
+                ['SBERP', 'Сбербанк-п', 'Сбербанк России ПАО ап', 'TQBR', 'preferred_share', 'stock_shares', 1],
+                ['SBER', 'Сбербанк', 'Сбербанк России ПАО ао', 'TQBR', 'common_share', 'stock_shares', 1],
+              ],
+            },
+          };
+        } else if (u.indexOf('/iss/securities/SBER.json') >= 0) {
+          payload = {
+            boards: { columns: ['boardid', 'engine', 'market', 'is_traded'], data: [['TQBR', 'stock', 'shares', 1]] },
+          };
+        } else if (u.indexOf('/candles.json') >= 0) {
+          const iv = Number((u.match(/[?&]interval=(\d+)/) || [])[1] || 1);
+          const start = Number((u.match(/[?&]start=(\d+)/) || [])[1] || 0);
+          const count = iv === 1 ? (start === 0 ? 500 : 120) : 40;
+          payload = { candles: { columns: cols, data: rowsFor(iv, start, count) } };
+        }
+        return { ok: true, status: 200, json: async () => payload };
+      };
+
+      (doc.getElementById('widgetPaper') as HTMLElement).click();
+      (doc.querySelector('#paperPicker .ml-picker-add') as HTMLElement).click();
+      (doc.getElementById('addSecCodeInp') as HTMLInputElement).value = 'SBER';
+      (doc.getElementById('addSecSearchBtn') as HTMLElement).click();
+      // Ждём завершения асинхронного поиска и загрузки свечей.
+      for (let i = 0; i < 60 && win.eval('DATA.securities.length') < 2; i++) {
+        await new Promise(r => setTimeout(r, 20));
+      }
+
+      const st = win.eval('state');
+      const secs = win.eval('DATA.securities');
+      expect(secs.length).toBe(2);
+      const added = secs[1];
+      expect(added.id).toBe(2);
+      expect(added.prefix).toBe('SBER');
+      expect(added.exchangeName).toBe('MOEX');
+      expect(added.engine).toBe('stock');
+      expect(added.board).toBe('TQBR');
+      expect(added.name).toContain('SBER');
+      expect(added.byTf['1'].candles.length).toBe(620);
+      expect(added.byTf['4'].candles.length).toBeGreaterThan(50);
+      expect(added.byTf['15'].candles.length).toBe(40);
+      expect(st.secId).toBe(2);
+      expect(doc.getElementById('widgetPaperValue').textContent).toContain('SBER');
+      expect(doc.getElementById('addSecBackdrop').classList.contains('open')).toBeFalse();
+      expect(urls.some(u => u.indexOf('/candles.json') >= 0 && u.indexOf('interval=1') >= 0 && u.indexOf('start=500') >= 0)).toBeTrue();
+      expect(urls.some(u => u.indexOf('interval=24') >= 0)).toBeTrue();
+
+      // Добавленная бумага участвует в обычной навигации и симуляции сделок.
+      (doc.querySelector('.ml-sec-step-next') as HTMLElement).click();
+      expect(win.eval('state.secId')).toBe(1);
+      (doc.querySelector('.ml-sec-step-prev') as HTMLElement).click();
+      expect(win.eval('state.secId')).toBe(2);
+      st.delaySec = 0;
+      (doc.querySelector('#buyLev .ml-lev') as HTMLElement).click();
+      expect(win.eval('state.position')).toBe('long');
+      (doc.querySelector('#buyLev .ml-lev') as HTMLElement).click();
+      expect(win.eval('state.position')).toBe('flat');
+      expect(win.eval('state.trades.length')).toBe(1);
+    } finally {
+      iframe.remove();
+    }
+  }, 20000);
+
+  it('resolves MOEX futures tickers from the FORTS board', async () => {
+    const html = buildTrainerExportHtml(makeSlTpData());
+    const iframe = document.createElement('iframe');
+    iframe.style.width = '900px'; iframe.style.height = '600px';
+    document.body.appendChild(iframe);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        iframe.onload = () => resolve();
+        iframe.onerror = (e) => reject(e);
+        iframe.srcdoc = html;
+      });
+      const win = iframe.contentWindow as any;
+      win.fetch = async (url: string) => ({
+        ok: true, status: 200,
+        json: async () => ({
+          securities: {
+            columns: ['SECID', 'BOARDID', 'SHORTNAME', 'SECNAME', 'SECTYPE'],
+            data: [
+              ['GZH7', 'RFUD', 'GAZR-3.27', 'Фьючерс на акции Газпром', 'GZ'],
+              ['GZM7', 'RFUD', 'GAZR-6.27', 'Фьючерс на акции Газпром', 'GZ'],
+              ['SBER', 'RFUD', 'SBER-3.27', 'Фьючерс на акции Сбербанк', 'SR'],
+            ],
+          },
+        }),
+      });
+      const cands = await win.addSecFuturesCandidates('GZ');
+      expect(cands.length).toBe(2);
+      expect(cands[0].secid).toBe('GZH7');
+      expect(cands[0].group).toBe('futures');
+      const board = await win.addSecResolveBoard(cands[0]);
+      expect(board).toEqual({ engine: 'futures', market: 'forts', board: 'RFUD' });
+    } finally {
+      iframe.remove();
+    }
+  }, 20000);
 });
