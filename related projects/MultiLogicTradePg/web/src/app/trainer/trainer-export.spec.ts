@@ -2131,4 +2131,33 @@ describe('trainer-export', () => {
       iframe.remove();
     }
   }, 20000);
+
+  it('copyRecentPricesJson puts strategy settings and export context into clipboard JSON', async () => {
+    const data = makeSlTpData({ commissionPct: 0.07, signalSlPct: 1.2, signalTpPct: 2.5, executionDelaySec: 3 });
+    const { iframe, win } = await loadExportInIframe(buildTrainerExportHtml(data));
+    try {
+      let captured = '';
+      Object.defineProperty(win.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => { captured = text; } },
+      });
+      await win.copyRecentPricesJson();
+      expect(captured).toBeTruthy();
+      const payload = JSON.parse(captured);
+      expect(payload.security.name).toBeTruthy();
+      expect(payload.timeframes.length).toBeGreaterThan(0);
+      expect(payload.strategy_settings.commission_pct).toBe(0.07);
+      expect(payload.strategy_settings.stop_loss_pct).toBe(1.2);
+      expect(payload.strategy_settings.take_profit_pct).toBe(2.5);
+      expect(payload.strategy_settings.execution_delay_sec).toBe(3);
+      expect(payload.strategy_settings.export_defaults.commission_pct).toBe(0.07);
+      expect(payload.strategy_settings.export_defaults.stop_loss_pct).toBe(1.2);
+      expect(payload.strategy_settings.export_defaults.take_profit_pct).toBe(2.5);
+      expect(Array.isArray(payload.strategy_settings.missing_from_export_defaults)).toBeTrue();
+      expect(Array.isArray(payload.export_context.indicators)).toBeTrue();
+      expect(payload.current_session.position).toBe('flat');
+    } finally {
+      iframe.remove();
+    }
+  }, 20000);
 });

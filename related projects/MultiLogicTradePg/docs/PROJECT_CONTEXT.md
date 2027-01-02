@@ -2257,9 +2257,10 @@
 **Регулярная процедура (по просьбе Sergey):** ветка `gh-pages` содержит только `docs/trainer_all_moex.html` — экспортный HTML тренажёра по всем бумагам (62 бумаги MOEX, 1479 ТФ). После каждой выкладки/обновления экспорта (пока Sergey не скажет иное / не пришлёт новый результат экспорта) пересобирать этот файл актуальным `buildTrainerExportHtml()` с сохранением набора `DATA.securities` из существующего файла, обновлёнными `defaults` (комиссия 0.05%, SL 1%, TP 3%, авто-SL/TP и Trail включены) и `buildInfo`, и заменять **только в ветке `gh-pages`** (не в `main`); файл писать в UTF-8 без BOM.
 
 
-## 2027-01-02 — Trainer export: выгрузка последних цен в JSON (буфер)
+## 2027-01-02 — Trainer export: выгрузка последних цен + настроек в JSON (буфер)
 
-- В меню экспорта (`trainer-export.ts`, ☰) добавлен раздел «Анализ» → кнопка «Скопировать цены (JSON)» + статус.
+- В меню экспорта (`trainer-export.ts`, ☰) раздел «Анализ» → «Скопировать цены + настройки (JSON)» + статус.
 - В буфер копируется JSON: `security` (name/id/sec_code/class_code/exchange), `anchor_last_candle_dt`, `exported_at/source_exported_at`, `timeframes[]` с `from_dt/to_dt/candles_count/candles[{dt,o,h,l,c,v}]`.
 - Набор TF (если есть в данных): 1m (~3 дня), 5m (~10 дней), 10m (~20 дней), 1h (~45 дней), 1d (~1 год); якорь — последняя свеча 1m/текущего ряда. Fallback: любые TF из `byTf`, затем текущие свечи выбранного TF; при пустом результате показывается diag.
-- Файлы: `web/src/app/trainer/trainer-export.ts`. Установщики 1.0.761/761.
+- `strategy_settings`: эффективные комиссия (вход+выход), SL/TP % и флаги auto/trail/manual, delay, speed, deposit_fraction, nominal_deposit; `export_defaults` из `DATA.defaults` (null при отсутствии), `missing_from_export_defaults`, `html_fallbacks_for_missing`. Плюс `export_context` (build_info, выбранный/composed/доп. TF, индикаторы, направление) и `current_session` (позиция/вход/SL/TP/PnL).
+- Файлы: `web/src/app/trainer/trainer-export.ts`, `trainer-export.spec.ts`. Установщики 1.0.762/762.

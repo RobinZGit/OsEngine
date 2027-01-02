@@ -418,8 +418,8 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
       </div>
       <div class="ml-menu-section">
         <div class="ml-menu-title">Анализ</div>
-        <div class="ml-menu-row"><button class="ml-menu-btn" onclick="copyRecentPricesJson()">Скопировать цены (JSON)</button></div>
-        <div class="ml-menu-note" id="copyPricesNote">Последние актуальные свечи (1м/5м/10м/1ч/1д) в буфер обмена для анализа.</div>
+        <div class="ml-menu-row"><button class="ml-menu-btn" onclick="copyRecentPricesJson()">Скопировать цены + настройки (JSON)</button></div>
+        <div class="ml-menu-note" id="copyPricesNote">Последние свечи (1м/5м/10м/1ч/1д) + комиссия, SL/TP, параметры экспорта в буфер для анализа.</div>
       </div>
       <div class="ml-menu-section">
         <div class="ml-menu-title">Параметры</div>
@@ -1719,10 +1719,94 @@ async function copyRecentPricesJson(){
       return;
     }
 
+    const DATA_OBJ = (typeof DATA!=='undefined' && DATA) ? DATA : {};
+    const defaults = (DATA_OBJ.defaults && typeof DATA_OBJ.defaults==='object') ? DATA_OBJ.defaults : {};
+    const st = (typeof state==='object' && state) ? state : {};
+    const asNum = (v, fb)=> (v==null || v==='' || !Number.isFinite(+v)) ? fb : +v;
+    const defNum = (k)=> (defaults[k]==null || defaults[k]==='') ? null : (Number.isFinite(+defaults[k]) ? +defaults[k] : null);
+    const defBool = (k)=> defaults[k]==null ? null : (defaults[k]===false ? false : (defaults[k]===true ? true : !!defaults[k]));
+    const expectedDefaultKeys = ['commissionPct','executionDelaySec','speedMs','signalTpPct','signalSlPct','signalTpAuto','signalSlAuto','signalTpTrail','signalSlTrail','depositFraction'];
+    const missingFromDefaults = expectedDefaultKeys.filter(k=>defaults[k]===undefined || defaults[k]===null);
+
+    const strategySettings = {
+      // Эффективные значения в экспортном HTML (могли быть изменены в меню)
+      commission_pct: asNum(st.commissionPct, 0.05),
+      commission_note: 'Комиссия взимается при входе и при выходе (2 стороны), % от суммы сделки.',
+      stop_loss_pct: asNum(st.signalSlPct, 0.5),
+      stop_loss_pct_setting: asNum(st.signalSlPctSetting, 0.5),
+      stop_loss_auto: st.signalSlAuto!==false,
+      stop_loss_trail: st.signalSlTrail!==false,
+      stop_loss_manual_override: !!st.stopPriceManual,
+      take_profit_pct: asNum(st.signalTpPct, 1),
+      take_profit_pct_setting: asNum(st.signalTpPctSetting, 1),
+      take_profit_auto: st.signalTpAuto!==false,
+      take_profit_trail: false, // TP trail отключён по дизайну
+      take_profit_manual_override: !!st.takePriceManual,
+      execution_delay_sec: asNum(st.delaySec, 0),
+      playback_speed_ms: asNum(st.speedMs, 1000),
+      deposit_fraction: asNum(st.depositFraction, 0.1),
+      nominal_deposit: asNum(st.nominalDeposit, 1000000),
+      // Значения, переданные из настроек тренажёра при генерации HTML (null = отсутствуют)
+      export_defaults: {
+        commission_pct: defNum('commissionPct'),
+        execution_delay_sec: defNum('executionDelaySec'),
+        speed_ms: defNum('speedMs'),
+        stop_loss_pct: defNum('signalSlPct'),
+        take_profit_pct: defNum('signalTpPct'),
+        stop_loss_auto: defBool('signalSlAuto'),
+        take_profit_auto: defBool('signalTpAuto'),
+        stop_loss_trail: defBool('signalSlTrail'),
+        take_profit_trail: defBool('signalTpTrail'),
+        deposit_fraction: defNum('depositFraction')
+      },
+      missing_from_export_defaults: missingFromDefaults,
+      html_fallbacks_for_missing: {
+        commission_pct: 0.05, stop_loss_pct: 0.5, take_profit_pct: 1,
+        deposit_fraction: 0.1, execution_delay_sec: 0, speed_ms: 1000
+      },
+      source_note: 'effective_* = текущие значения в экспортном HTML (могли быть изменены в меню); export_defaults = переданные при экспорте настройки тренажёра; null = поле отсутствует в DATA.defaults и использован fallback HTML.'
+    };
+
+    const exportContext = {
+      version: DATA_OBJ.version ?? 3,
+      build_info: DATA_OBJ.buildInfo || null,
+      selected_security_id: st.secId ?? null,
+      selected_timeframe: {
+        tf_id: st.tfId ?? null,
+        tf_key: st.tfKey ?? null,
+        tf_kind: st.tfKind ?? null,
+        composed: st.tfKind==='composed' || st.tfKind==='cmp',
+        composed_target_sec: st.composedTargetSec ?? null,
+        composed_base_sec: st.composedBaseSec ?? null,
+        composed_shift: st.composedShift ?? null
+      },
+      secondary_timeframe: {
+        key: st.secondaryTfKey || null,
+        sec: st.secondaryTfSec ?? null,
+        split_ratio: st.splitRatio ?? null
+      },
+      chart_reversed: !!st.reversed,
+      battle_mode: !!st.battleMode,
+      indicators: Array.isArray(st.indicators) ? st.indicators.map(x=>({
+        uid: x.uid ?? null, type: x.type ?? null, period: x.period ?? null,
+        degree: x.degree ?? null, atr_period: x.atrPeriod ?? null, width_k: x.widthK ?? null
+      })) : []
+    };
+
+    const positionSnapshot = {
+      position: st.position || 'flat',
+      entry_price: st.entryPrice ?? null,
+      stop_price: st.stopPrice ?? null,
+      take_price: st.takePrice ?? null,
+      qty: st.qty ?? null,
+      total_pnl_money: st.totalPnlMoney ?? null,
+      trades_count: Array.isArray(st.trades) ? st.trades.length : 0
+    };
+
     const payload = {
       type: 'multilogic_trainer_prices',
       exported_at: new Date().toISOString(),
-      source_exported_at: (typeof DATA!=='undefined' && DATA && DATA.exportedAt) ? DATA.exportedAt : null,
+      source_exported_at: DATA_OBJ.exportedAt || null,
       security: {
         id: sec.id ?? null,
         name: String(sec.name || sec.secCode || ('Sec ' + (sec.id??''))),
@@ -1731,7 +1815,10 @@ async function copyRecentPricesJson(){
         exchange: sec.exchangeName ?? null
       },
       anchor_last_candle_dt: lastDtStr,
-      note: 'Последние актуальные свечи для анализа. 1m=основной (пара дней), 5m/10m/1h/1d для старшего контекста.',
+      note: 'Последние актуальные свечи + настройки стратегии/экспорта для анализа входа и направления. 1m=основной (пара дней), 5m/10m/1h/1d для старшего контекста.',
+      strategy_settings: strategySettings,
+      export_context: exportContext,
+      current_session: positionSnapshot,
       timeframes: tfsOut
     };
 
