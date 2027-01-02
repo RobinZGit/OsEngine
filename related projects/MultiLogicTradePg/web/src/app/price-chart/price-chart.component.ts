@@ -872,6 +872,9 @@ export class PriceChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     const day = d.getDay(); // 0 Sun, 6 Sat
     if (day === 0 || day === 6) return false;
     const minutes = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    // Daily/weekly/month candles often come at 00:00:00 (MOEX ISS). Midnight on weekday is not an intraday non-trading gap.
+    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
+    if (isMidnight) return true;
     // MOEX equity main session: 10:00-18:40. Non-trading -> light gray.
     return minutes >= 10 * 60 && minutes < 18 * 60 + 40;
   }

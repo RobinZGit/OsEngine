@@ -1243,16 +1243,21 @@ function candleTimeOfDayStyle(hour){
   const lum=(0.2126*r+0.7152*g+0.0722*bl)/255;
   return {bg:'rgb('+r+','+g+','+bl+')', color: lum>0.62?'#1e293b':'#f8fafc', border: lum>0.62?'rgba(15,23,42,.18)':'rgba(255,255,255,.22)'};
 }
-function isTradingSessionDt(dt){
-  // В боевом режиме свечи реальные (T-Bank) — не красим их эвристикой расписания,
-  // чтобы не получать ложную «серую» сессию из-за часового пояса/вечерней сессии.
+function isTradingSessionDt(dt, tfSecHint){
+  // In battle mode candles are real (T-Bank) - do not tint by MOEX session schedule.
   if(state.battleMode) return true;
   const d = new Date(String(dt).replace(' ','T'));
   if(Number.isNaN(d.getTime())) return true;
   const day = d.getDay(); // 0 Sun, 6 Sat
   if(day===0 || day===6) return false;
   const minutes = d.getHours()*60 + d.getMinutes() + d.getSeconds()/60;
-  // MOEX equity main session: 10:00-18:40 MSK. Non-trading shown as light gray.
+  // Daily/weekly/month candles (MOEX ISS etc.) often come at 00:00:00.
+  // Intraday MOEX candles do not use midnight; midnight on a weekday means a daily+ candle.
+  const secTf = Number(tfSecHint) || ((typeof tfData==='function' && tfData() && +tfData().sec) ? (+tfData().sec) : 0);
+  const isMidnight = d.getHours()===0 && d.getMinutes()===0 && d.getSeconds()===0;
+  if(isMidnight && secTf >= 86400) return true;
+  if(isMidnight && secTf === 0) return true;
+  // MOEX equity intraday main session: 10:00-18:40 MSK. Non-trading shown as light gray.
   return minutes >= 10*60 && minutes < 18*60 + 40;
 }
 function updateCandleTimeBadge(){
@@ -2381,6 +2386,8 @@ const chartScrub = { active:false, pointerId:-1, lastX:0, lastY:0 };
 // Геометрия основной ценовой панели — нужна для отрисовки и перетаскивания линий SL/TP.
 // zoom: 1 = обычный масштаб; >1 = приближение (крупнее свечи), <1 = отдаление.
 const chartGeom = { left:10, priceTop:10, priceH:100, maxP:1, minP:0, cw:1, panPx:0, zoom:1 };
+const chartHover = { active:false, idx:-1, x:0, y:0 };
+const chartDrawGeom = { left:10, cw:1, top:10, bottom:100, start:0, count:0, xStep:1, rev:false, canvasId:'chart' };
 const chartPointers = new Map();
 const chartPinch = { active:false, startDist:0, startZoom:1 };
 function chartPinchDist(){
@@ -2455,10 +2462,35 @@ function onChartPointerDown(e){
   // Перемотка графика перетаскиванием доступна сразу, до нажатия «Старт»;
   // в боевом режиме график всегда показывает последние свечи T-Bank.
   if(state.battleMode) return;
+  clearChartHover(false);
   const p=localPoint(e, e.currentTarget);
   chartScrub.active=true; chartScrub.pointerId=e.pointerId; chartScrub.lastX=p.x; chartScrub.lastY=p.y;
   try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(err){}
 }
+function updateChartHoverFromEvent(e){
+  if(!e || chartScrub.active || signalDrag.active || chartPinch.active) { clearChartHover(false); return; }
+  const canvas=document.getElementById('chart');
+  if(!canvas) { clearChartHover(false); return; }
+  const p=localPoint(e, canvas);
+  const g=chartDrawGeom;
+  if(!g || g.canvasId!=='chart' || g.count<=0){ clearChartHover(false); return; }
+  const x=p.x, y=p.y;
+  // Only show hint over chart drawing area (price pane region).
+  if(x < g.left || x > g.left + g.cw || y < g.top || y > g.bottom){ clearChartHover(false); return; }
+  const rel = (x - g.left) / Math.max(1e-9, g.xStep);
+  let iLocal = Math.floor(rel);
+  iLocal = Math.max(0, Math.min(g.count-1, iLocal));
+  const idx = g.rev ? (g.start + (g.count-1 - iLocal)) : (g.start + iLocal);
+  if(chartHover.active && chartHover.idx===idx) return;
+  chartHover.active=true; chartHover.idx=idx; chartHover.x=x; chartHover.y=y;
+  drawChartAll();
+}
+function clearChartHover(redraw){
+  if(!chartHover.active){ return; }
+  chartHover.active=false; chartHover.idx=-1;
+  if(redraw!==false) drawChartAll();
+}
+
 function onChartPointerMove(e){
   const canvas=document.getElementById('chart');
   if(e && e.currentTarget && chartPointers.has(e.pointerId)){
@@ -2482,8 +2514,7 @@ function onChartPointerMove(e){
     const p=localPoint(e, canvas);
     const price=chartPriceForY(p.y);
     if(Number.isFinite(price) && price>0){
-      // Ручное перетаскивание задаёт только цену линии: проценты авто-SL/TP не меняются,
-      // иначе следующая позиция откроется со слишком тесным SL и сразу закроется.
+      // Only manual drag changes signal price.
       applyManualSignalDrag(signalDrag.kind, price);
       maybeAutoCloseBySignal();
       if(state.position==='flat'){
@@ -2496,9 +2527,14 @@ function onChartPointerMove(e){
   }
   if(canvas){
     const p=localPoint(e, canvas);
-    canvas.style.cursor = hitSignalTrailBox(p.x,p.y) ? 'pointer' : (!state.battleMode && hitSignalLine(p.y) ? 'ns-resize' : (chartScrub.active ? 'grabbing' : 'grab'));
+    canvas.style.cursor = hitSignalTrailBox(p.x,p.y) ? 'pointer' : (!state.battleMode && hitSignalLine(p.y) ? 'ns-resize' : (chartScrub.active ? 'grabbing' : 'crosshair'));
   }
-  if(!chartScrub.active || e.pointerId!==chartScrub.pointerId) return;
+  if(!chartScrub.active){
+    updateChartHoverFromEvent(e);
+    return;
+  }
+  clearChartHover(false);
+  if(e.pointerId!==chartScrub.pointerId) return;
   const w = canvas ? Math.max(1, canvas.clientWidth) : 1;
   const p=localPoint(e, canvas||e.currentTarget);
   const dx = p.x - chartScrub.lastX;
@@ -2614,7 +2650,7 @@ function init(){
     chart.addEventListener('pointermove', onChartPointerMove);
     chart.addEventListener('pointerup', onChartPointerUp);
     chart.addEventListener('pointercancel', onChartPointerUp);
-    chart.addEventListener('pointerleave', onChartPointerUp);
+    chart.addEventListener('pointerleave', (e)=>{ clearChartHover(); onChartPointerUp(e); });
     chart.addEventListener('wheel', onChartWheel, { passive:false });
     chart.addEventListener('dblclick', onChartDoubleClick);
   }
@@ -3502,11 +3538,16 @@ function drawChart(cfg){
   minP += panPrice; maxP += panPrice;
   const yPrice=p=>priceTop+(maxP-p)/(maxP-minP)*priceH;
   if(!cfg){ chartGeom.left=left; chartGeom.priceTop=priceTop; chartGeom.priceH=priceH; chartGeom.maxP=maxP; chartGeom.minP=minP; chartGeom.cw=cw; }
+  const _chartId = (cfg&&cfg.canvasId)?cfg.canvasId:'chart';
+  chartDrawGeom.canvasId=_chartId; chartDrawGeom.left=left; chartDrawGeom.cw=cw; chartDrawGeom.top=priceTop; chartDrawGeom.bottom=priceBottom; chartDrawGeom.start=start; chartDrawGeom.count=slice.length; chartDrawGeom.xStep=xStep; chartDrawGeom.rev=rev;
 
   // non-trading session background (sharp per-candle boundaries, MOEX 10:00-18:40 weekdays)
   ctx.fillStyle='#cfd6df';
+  const tfSecHint = (cfg&&cfg.tfSecHint)?(+cfg.tfSecHint||0)
+    : ((typeof isComposedMode==='function' && isComposedMode()) ? (+state.composedTargetSec||+state.composedBaseSec||0)
+    : ((typeof tfData==='function'&&tfData()&&+tfData().sec)?(+tfData().sec):0));
   for(let i=0;i<slice.length;i++){
-    if(isTradingSessionDt(slice[i][0])) continue;
+    if(isTradingSessionDt(slice[i][0], tfSecHint)) continue;
     const x0 = left + xIdx(i)*xStep;
     ctx.fillRect(x0, priceTop, xStep, priceH);
   }
@@ -3694,7 +3735,7 @@ function drawChart(cfg){
     // non-trading session shading in indicator panes
     ctx.fillStyle='#cfd6df';
     for(let i=0;i<slice.length;i++){
-      if(isTradingSessionDt(slice[i][0])) continue;
+      if(isTradingSessionDt(slice[i][0], tfSecHint)) continue;
       const x0 = left + xIdx(i)*xStep;
       ctx.fillRect(x0, pTop, xStep, pH);
     }
@@ -3741,6 +3782,40 @@ function drawChart(cfg){
     ctx.textAlign='left';
     let plx=left+4, ply=pTop+11; for(const s of g.series){ ctx.fillStyle=s.color; ctx.fillRect(plx,ply-3,8,3); ctx.fillStyle='#334155'; ctx.font='10px Segoe UI,Arial'; ctx.fillText(s.lineName, plx+11, ply+1); plx += ctx.measureText(s.lineName).width + 22; if(plx>W-right-30){ plx=left+4; ply+=12; } }
     paneTop += pH + gap;
+  }
+  // Hover hint: crosshair + tooltip with candle datetime/O/H/L/C.
+  if(!cfg && chartHover.active && chartHover.idx>=start && chartHover.idx<n){
+    const hi = chartHover.idx-start;
+    const hc = slice[hi];
+    if(hc){
+      const hx = xAt(hi);
+      const hy = yPrice(+hc[4]);
+      ctx.save();
+      ctx.strokeStyle='rgba(15,23,42,.28)'; ctx.lineWidth=1; ctx.setLineDash([4,3]);
+      ctx.beginPath(); ctx.moveTo(hx, priceTop); ctx.lineTo(hx, priceBottom); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(left, hy); ctx.lineTo(W-right, hy); ctx.stroke();
+      ctx.setLineDash([]);
+      const dt = String(hc[0]||'');
+      const o=+hc[1], h=+hc[2], l=+hc[3], c=+hc[4];
+      const lines = [dt, 'O: '+fmtPrice(o)+'  H: '+fmtPrice(h), 'L: '+fmtPrice(l)+'  C: '+fmtPrice(c)];
+      ctx.font='12px Segoe UI,Arial';
+      let bw=0; for(const ln of lines){ bw=Math.max(bw, ctx.measureText(ln).width); }
+      bw += 14; const bh = lines.length*16 + 10;
+      let bx = hx + 10; let by = Math.max(priceTop+4, hy - bh - 8);
+      if(bx + bw > W-right-2) bx = hx - bw - 10;
+      if(bx < left+2) bx = left+2;
+      if(by < priceTop+2) by = priceTop+2;
+      ctx.fillStyle='rgba(255,255,255,.96)'; ctx.strokeStyle='rgba(100,116,139,.55)'; ctx.lineWidth=1;
+      if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,6); ctx.fill(); ctx.stroke(); }
+      else { ctx.fillRect(bx,by,bw,bh); ctx.strokeRect(bx,by,bw,bh); }
+      ctx.fillStyle='#0f172a'; ctx.textAlign='left'; ctx.textBaseline='top';
+      for(let li=0; li<lines.length; li++){
+        ctx.fillStyle = li===0 ? '#334155' : '#0f172a';
+        if(li===3){ ctx.fillStyle = c>=o ? '#166534' : '#b91c1c'; }
+        ctx.fillText(lines[li], bx+7, by+5+li*16);
+      }
+      ctx.restore();
+    }
   }
 }
 
