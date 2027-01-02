@@ -163,8 +163,11 @@ export function buildTrainerExportHtml(data: TrainerExportData): string {
 .ml-widget-value.pos{color:var(--green)}
 .ml-widget-value.neg{color:var(--red)}
 .ml-widget-value.flat{color:#64748b}
+.ml-widget-value.pos-soft{color:rgba(22,163,74,.72)}
+.ml-widget-value.neg-soft{color:rgba(220,38,38,.72)}
 .ml-widget-sub{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:#64748b;white-space:normal;overflow:visible;text-overflow:clip}
 .ml-widget-sub .pos{color:var(--green)}.ml-widget-sub .neg{color:var(--red)}.ml-widget-sub .flat{color:#64748b}
+.ml-widget-sub .pos-soft{color:rgba(22,163,74,.68)}.ml-widget-sub .neg-soft{color:rgba(220,38,38,.68)}
 .ml-widget-btn{border:1px solid rgba(148,163,184,.55);text-align:left;min-height:68px;padding:8px 12px}
 .ml-widget-btn .ml-widget-label{font-size:11px}
 .ml-widget-btn .ml-widget-value{font-size:20px}
@@ -232,11 +235,11 @@ html.ml-compact-trade .ml-bottom{display:none !important}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-trade-zone .ml-side{gap:3px;padding:3px}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-lev{min-height:24px;font-size:11px}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget{left:auto !important;right:auto !important;width:calc(50% - 62px) !important;min-width:0 !important;max-width:none !important;padding:5px 7px;border-radius:9px}
-  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTotal,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetAnnual,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetCurrent{left:62px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTotal,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetAnnual{left:62px !important}
   html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetPaper,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTf,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetSecTf{right:60px !important}
   html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTotal,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetPaper{top:40px !important}
   html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetAnnual,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetTf{top:94px !important}
-  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetCurrent,html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetSecTf{top:148px !important}
+  html:not(.ml-rotated):not(.ml-desktop-portrait) #widgetSecTf{top:148px !important}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-paper-body{padding:4px 5px}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-sec-step{width:26px;flex-basis:26px;font-size:12px}
   html:not(.ml-rotated):not(.ml-desktop-portrait) .ml-widget-label{font-size:9px}
@@ -271,6 +274,17 @@ html.ml-compact-trade .ml-bottom{display:none !important}
 .ml-split-wrap.on .ml-split-divider,.ml-split-wrap.on #paneSecondary{display:block}
 .ml-split-label{position:absolute;left:0;right:0;top:0;z-index:2;font-size:11px;font-weight:800;color:#334155;padding:2px 6px;background:rgba(255,255,255,.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ml-split-label.secondary{color:#0f766e}
+/* Текущий финрез открытой позиции прямо на графике (в верхней центральной части) */
+.ml-chart-pnl{position:absolute;z-index:6;left:50%;top:26px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:2px;pointer-events:none;user-select:none;text-align:center;white-space:nowrap;max-width:calc(100% - 16px)}
+.ml-chart-pnl.open{display:flex}
+.ml-chart-pnl-main{font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-shadow:0 1px 0 rgba(255,255,255,.95),0 2px 10px rgba(255,255,255,.92)}
+.ml-chart-pnl-main.pos{color:rgba(22,163,74,.86)}
+.ml-chart-pnl-main.neg{color:rgba(220,38,38,.86)}
+.ml-chart-pnl-main.flat{color:rgba(100,116,139,.72)}
+.ml-chart-pnl-sub{font-size:12px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums;color:rgba(71,85,105,.76);text-shadow:0 1px 0 rgba(255,255,255,.95),0 1px 6px rgba(255,255,255,.9)}
+.ml-chart-pnl-sub:empty{display:none}
+.ml-chart-pnl-sub.pos{color:rgba(22,163,74,.8)}
+.ml-chart-pnl-sub.neg{color:rgba(220,38,38,.8)}
 /* Режим экрана: на мобильных/небольших экранах при высоте больше ширины
    поворачиваем всю страницу на 90°, чтобы график и кнопки выстраивались
    вдоль длинной стороны. На больших не-мобильных мониторах (короткая сторона
@@ -317,10 +331,6 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
       <span class="ml-widget-value" id="widgetTfValue">—</span>
       <span class="ml-widget-sub">нажмите для выбора</span>
     </button>
-    <div class="ml-widget ml-widget-current" id="widgetCurrent" style="left:84px;top:158px" onpointerdown="startWidgetDrag(event,'widgetCurrent')" title="Текущий финрез: открытая позиция — по цене текущей свечи; после закрытия — результат последней сделки">
-      <span class="ml-widget-label">Текущий финрез</span>
-      <span class="ml-widget-value flat" id="curPnlValue">—</span>
-    </div>
     <button class="ml-widget ml-widget-btn" id="widgetSecTf" style="left:214px;top:158px" onpointerdown="startWidgetDrag(event,'widgetSecTf')" onclick="onWidgetClick(event,'secTf')">
       <span class="ml-widget-label">Доп. ТФ</span>
       <span class="ml-widget-value" id="widgetSecTfValue">—</span>
@@ -391,6 +401,12 @@ html.ml-desktop-portrait .ml-bottom{display:grid !important}
         <div class="ml-split-pane" id="panePrimary">
           <div class="ml-split-label" id="primaryLabel"></div>
           <canvas id="chart"></canvas>
+          <div class="ml-chart-pnl" id="chartPnlOverlay" title="Текущий финрез открытой позиции">
+            <span class="ml-chart-pnl-main flat" id="curPnlValue">—</span>
+            <span class="ml-chart-pnl-sub" id="chartPnlPct"></span>
+            <span class="ml-chart-pnl-sub" id="chartPnlHold"></span>
+            <span class="ml-chart-pnl-sub" id="chartPnlComm"></span>
+          </div>
         </div>
         <div class="ml-split-divider" id="splitDivider" onpointerdown="startSplitDrag(event)" title="Перетащите, чтобы изменить соотношение панелей"><div class="ml-split-divider-grip"></div></div>
         <div class="ml-split-pane" id="paneSecondary">
@@ -1290,6 +1306,18 @@ function applyPnlWidgetStyle(el, value, mode){
   el.style.paddingBottom = (2 + (s-1)*8).toFixed(0)+'px';
   el.style.lineHeight = '1.05';
 }
+// Рост крупного финреза на графике ограничен 2× от базового размера.
+function chartPnlScale(value){
+  const abs = Math.abs(Number(value));
+  if(!Number.isFinite(abs) || abs<=0) return 1;
+  const base = depositBase();
+  const ref = Math.max(1, (Number.isFinite(base) && base>0 ? base : (+DATA.deposit||100000)) * 0.2);
+  return 1 + Math.min(1, abs / ref);
+}
+function chartPnlBaseFont(){
+  const w = window.innerWidth || 1000, h = window.innerHeight || 1000;
+  return Math.min(w, h) < 700 ? 22 : 30;
+}
 function dtMs(dt){ const t=Date.parse(String(dt).replace(' ','T')); return Number.isFinite(t)?t:NaN; }
 function depositBase(){
   // В боевом режиме база расчётов — реальный остаток счёта, а не фейковый миллион тренажёра.
@@ -2150,7 +2178,7 @@ function onWidgetClick(ev, kind){
   if(kind==='secTf'){ state.secTfPickerOpen=!state.secTfPickerOpen; state.tfPickerOpen=false; state.paperPickerOpen=false; }
   syncPickers();
 }
-const WIDGET_IDS=['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf','widgetCurrent'];
+const WIDGET_IDS=['widgetTotal','widgetAnnual','widgetPaper','widgetTf','widgetSecTf'];
 function isRotatedLayout(){ return document.documentElement.classList.contains('ml-rotated'); }
 function syncScreenOrientation(){
   const portraitViewport = window.innerHeight > window.innerWidth;
@@ -2240,7 +2268,6 @@ function resetMobileView(){
   const wPaper=document.getElementById('widgetPaper'); if(wPaper){ wPaper.style.left='214px'; wPaper.style.top='10px'; }
   const wTf=document.getElementById('widgetTf'); if(wTf){ wTf.style.left='214px'; wTf.style.top='84px'; }
   const wSec=document.getElementById('widgetSecTf'); if(wSec){ wSec.style.left='214px'; wSec.style.top='158px'; }
-  const wCur=document.getElementById('widgetCurrent'); if(wCur){ wCur.style.left='84px'; wCur.style.top='210px'; }
   state.paperPickerOpen=false; state.tfPickerOpen=false; state.menuOpen=false;
   chartGeom.zoom=1; chartGeom.panPx=0;
   try{ localStorage.removeItem(MOBILE_LAYOUT_KEY); }catch(_){ }
@@ -3227,12 +3254,13 @@ function maybeAutoCloseBySignal(){
   executeOrder(state.position==='long'?'short':'long','close',dt,p);
 }
 
-// Обновляет только финансовые виджеты (остаток, финрез, % годовых, удержание, цену, меню)
-// без перерисовки графика/свечей — используется при частом опросе цены в боевом режиме.
+// Обновляет только финансовые виджеты (остаток, % годовых, удержание, цену, меню)
+// и текущий финрез на графике без перерисовки графика/свечей — при частом опросе цены в бою.
 function renderFinanceWidgets(){
   const totalMoney=totalPnlMoney();
   const totalPct=totalPnlPct();
   const annual=annualPct();
+  const annualSoft=annual>0?'pos-soft':annual<0?'neg-soft':'flat';
   const initialBalance=depositBase();
   const balance=state.battleMode ? (battleEquity() ?? initialBalance ?? 0) : (initialBalance||0)+totalMoney;
   const balanceDelta=state.battleMode ? totalMoney : balance-(initialBalance||0);
@@ -3240,27 +3268,52 @@ function renderFinanceWidgets(){
   if(gTotal){ gTotal.textContent=fmtBalance(balance); gTotal.className='ml-widget-value '+pnlClass(balanceDelta); applyPnlWidgetStyle(gTotal, balanceDelta, 'money'); }
   const gTotalPct=document.getElementById('gTotalPct');
   if(gTotalPct){
-    gTotalPct.innerHTML = '<span class="'+pnlClass(totalMoney)+'">Финрез '+fmtMoney(totalMoney)+'</span> · <span class="'+pnlClass(annual)+'">% годовых '+fmtPct(annual)+'</span>';
+    gTotalPct.innerHTML = '<span class="'+pnlClass(totalMoney)+'">Финрез '+fmtMoney(totalMoney)+'</span> · <span class="'+annualSoft+'">% годовых '+fmtPct(annual)+'</span>';
     gTotalPct.className = 'ml-widget-sub';
   }
-  // Текущий финрез: у открытой позиции — по цене текущей свечи (в боевом режиме — по позиции счёта T-Bank);
-  // после закрытия — результат последней сделки / дневной результат счёта в бою.
+  // Текущий финрез открытой позиции показывается крупно прямо на графике;
+  // после закрытия позиции оверлей скрывается — остаётся только общий % годовых.
   const battlePos = state.battleMode ? battleCurrentPosition(battleInfo()) : null;
+  const showUnreal = state.battleMode ? !!battlePos : state.position!=='flat';
   const curPnl = state.battleMode
-    ? (battlePos ? battlePos.unrealized : battleDayPnl())
-    : (state.position!=='flat' ? unrealizedMoney() : state.lastPnlMoney);
+    ? (battlePos ? battlePos.unrealized : null)
+    : (showUnreal ? unrealizedMoney() : null);
+  const chartPnlOverlay=document.getElementById('chartPnlOverlay');
+  if(chartPnlOverlay) chartPnlOverlay.classList.toggle('open', showUnreal);
   const curPnlEl=document.getElementById('curPnlValue');
-  if(curPnlEl){ curPnlEl.textContent = curPnl==null ? '—' : fmtMoney(curPnl); curPnlEl.className='ml-widget-value '+pnlClass(curPnl); applyPnlWidgetStyle(curPnlEl, curPnl, 'money'); }
+  if(curPnlEl){
+    curPnlEl.textContent = showUnreal && curPnl!=null ? fmtMoney(curPnl) : '—';
+    curPnlEl.className='ml-chart-pnl-main '+pnlClass(curPnl);
+    curPnlEl.style.fontSize = showUnreal && curPnl!=null
+      ? Math.round(chartPnlBaseFont()*chartPnlScale(curPnl))+'px' : '';
+  }
+  const chartPnlPct=document.getElementById('chartPnlPct');
+  if(chartPnlPct){
+    // Процент депозита по текущей сделке (не годовых).
+    const curPct=showUnreal ? unrealizedPct() : null;
+    chartPnlPct.textContent = showUnreal && Number.isFinite(curPct) ? fmtPct(curPct)+' депозита' : '';
+    chartPnlPct.className='ml-chart-pnl-sub '+(showUnreal?pnlClass(curPct):'');
+  }
   const annualWidget=document.getElementById('annualWidget');
-  if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+pnlClass(annual); applyPnlWidgetStyle(annualWidget, annual, 'pct'); }
+  if(annualWidget){ annualWidget.textContent = annual==null ? '—' : fmtPct(annual); annualWidget.className='ml-widget-value '+annualSoft; annualWidget.style.fontSize=''; }
   const holdWidget=document.getElementById('holdWidget');
-  const showUnreal = state.position!=='flat';
   const lastH = lastTradeHold();
   const curHoldMs = state.battleMode ? (battlePos ? battlePos.holdMs : null)
     : (showUnreal ? currentHoldMs() : (lastH ? lastH.holdMs : null));
   const curHoldBars = state.battleMode ? null
     : (showUnreal ? currentHoldBars() : (lastH ? lastH.holdBars : null));
   if(holdWidget){ holdWidget.textContent = 'Удерж.: ' + (curHoldMs==null ? '—' : fmtHold(curHoldMs, curHoldBars)); }
+  const chartPnlHold=document.getElementById('chartPnlHold');
+  if(chartPnlHold){
+    chartPnlHold.textContent = showUnreal ? ('Удерж.: ' + (curHoldMs==null ? '—' : fmtHold(curHoldMs, curHoldBars))) : '';
+  }
+  const chartPnlComm=document.getElementById('chartPnlComm');
+  if(chartPnlComm){
+    const px = curPrice();
+    const comm = (!state.battleMode && showUnreal && px!=null)
+      ? ((state.entryCommission||0) + exitCommission(px)) : null;
+    chartPnlComm.textContent = comm!=null && Number.isFinite(comm) ? ('Комиссия: '+fmtBalance(comm)) : '';
+  }
 
   const curPriceEl=document.getElementById('curPrice'); if(curPriceEl) curPriceEl.textContent=fmtPrice(curPrice());
   const posInfoTop=document.getElementById('posInfoTop');

@@ -156,7 +156,8 @@ describe('trainer-export', () => {
     );
     expect(missing).toEqual([]);
     expect(referenced.has('toggleSignalAuto')).toBeTrue();
-    expect(html).toContain('id="widgetCurrent"');
+    expect(html).not.toContain('id="widgetCurrent"');
+    expect(html).toContain('id="chartPnlOverlay"');
     expect(html).toContain('id="curPnlValue"');
     for (const fn of ['toggleSignalAuto', 'signalLimitPrice', 'maybeAutoCloseBySignal', 'executeOrder', 'unrealizedPct']) {
       expect(new RegExp(`function\\s+${fn}\\s*\\(`).test(html)).withContext(fn).toBeTrue();
@@ -1876,6 +1877,67 @@ describe('trainer-export', () => {
       expect(orders.length).toBe(1);
       expect(orders[0].direction).toBe('ORDER_DIRECTION_SELL');
       expect(Number(orders[0].quantity)).toBe(5);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('shows current position PnL on the chart area (scaled up to 2x) and hides it when flat', async () => {
+    const { iframe, win } = await loadExportInIframe(
+      buildTrainerExportHtml(makeSlTpData({ commissionPct: 0.5, signalSlAuto: false, signalTpAuto: false }))
+    );
+    try {
+      const doc = win.document;
+      const overlay = doc.getElementById('chartPnlOverlay') as HTMLElement;
+      const main = doc.getElementById('curPnlValue') as HTMLElement;
+      const pct = doc.getElementById('chartPnlPct') as HTMLElement;
+      const hold = doc.getElementById('chartPnlHold') as HTMLElement;
+      const comm = doc.getElementById('chartPnlComm') as HTMLElement;
+      const annual = doc.getElementById('annualWidget') as HTMLElement;
+
+      expect(doc.getElementById('widgetCurrent')).toBeNull();
+      expect(overlay.classList.contains('open')).toBeFalse();
+      expect(main.textContent).toBe('—');
+      expect(pct.textContent).toBe('');
+      expect(hold.textContent).toBe('');
+      expect(comm.textContent).toBe('');
+
+      win.eval('state.nominalDeposit=1000; state.visibleCount=30; state.playIndex=30; render(); executeOrder("long","open",curDt(),curPrice(),1); render();');
+      expect(overlay.classList.contains('open')).toBeTrue();
+      const baseFont = win.chartPnlBaseFont() as number;
+      const fontAtOpen = parseFloat(main.style.fontSize);
+      expect(fontAtOpen).toBeGreaterThanOrEqual(baseFont);
+      expect(fontAtOpen).toBeLessThanOrEqual(baseFont * 2);
+      expect(main.textContent).toBe(win.fmtMoney(win.unrealizedMoney()));
+      expect(main.className).toContain('ml-chart-pnl-main');
+      expect(pct.textContent).toBe(win.fmtPct(win.unrealizedPct()) + ' депозита');
+      expect(hold.textContent).toContain('Удерж.:');
+      expect(comm.textContent).toContain('Комиссия:');
+      expect(annual.className).toMatch(/ml-widget-value (pos-soft|neg-soft|flat)/);
+      expect(annual.style.fontSize).toBe('');
+
+      // Рост |финреза| увеличивает шрифт, но не более чем в 2 раза от базового.
+      win.eval('candles()[29][4]=120; render();');
+      const fontAfterGain = parseFloat(main.style.fontSize);
+      expect(fontAfterGain).toBeGreaterThan(fontAtOpen);
+      expect(fontAfterGain).toBeLessThanOrEqual(baseFont * 2);
+      expect(main.className).toContain('pos');
+      win.eval('candles()[29][4]=500; render();');
+      expect(parseFloat(main.style.fontSize)).toBe(baseFont * 2);
+
+      // Время удержания меняется по мере движения по свечам.
+      const holdBefore = hold.textContent;
+      win.eval('state.visibleCount=40; state.playIndex=40; render();');
+      expect(hold.textContent).not.toBe(holdBefore);
+
+      // После закрытия оверлей пропадает, остаётся только общий % годовых.
+      win.eval('executeOrder("long","close",curDt(),curPrice(),1); render();');
+      expect(overlay.classList.contains('open')).toBeFalse();
+      expect(main.textContent).toBe('—');
+      expect(pct.textContent).toBe('');
+      expect(hold.textContent).toBe('');
+      expect(comm.textContent).toBe('');
+      expect(annual.textContent).not.toBe('—');
     } finally {
       iframe.remove();
     }
